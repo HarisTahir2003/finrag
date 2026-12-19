@@ -39,6 +39,8 @@ which is the usual failure mode when an LLM is asked to do arithmetic on a docum
 | `src/finrag/cli.py` | `finrag download / index / status / ask / eval`. |
 | `Part3.ipynb` | Narrative walkthrough of the pipeline, importing from the package. |
 | `app.py` | Streamlit chat interface. |
+| `web/` | The public demo's interface: a static Next.js site over the HTTP API that ticks each figure in an answer against the passage or calculation it came from. See `web/README.md`. |
+| `scripts/export_eval.py` | Writes the Evaluation page's data from `results/`. |
 | `tests/` | 433 tests over parsing, fiscal years, chunk identity, calculator safety, dataset validity, eval integrity, spend caps and the gate. |
 
 The original coursework project had two further modules — extractive QnA over FinanceBench, and
@@ -233,6 +235,9 @@ It is built to be left open to the internet:
   k=20 and `FINRAG_SEARCHES_PER_MINUTE` per visitor.
 - **Errors for people.** A client is told what happened in a sentence; the provider's own error
   goes to the log. Browsers may call in only from `FINRAG_CORS_ORIGINS`.
+
+The interface in `web/` is the client it was built for. With `finrag serve` running, `npm run dev`
+there serves it on http://localhost:3000.
 
 ### Evaluation
 
@@ -504,7 +509,9 @@ measurement, but a re-run may need a newer model.)
 The previous run on the same prompt scored 15 of 15. The case that flips is Meta's. In one run
 the answer's two margins (37% to 47%) sit in the message that called the calculator, and the final
 answer says only "a 10 percentage point increase", so the reader never sees the margin. The one
-tool-path miss is Netflix: it subtracts free cash flow from net income without the calculator.
+tool-path miss is Tesla: it quotes the 25.6% gross margin the filing states instead of computing
+it, so the calculator the case expects is never called. That may be the case's defect rather than
+the agent's, the same kind as Alphabet's tax rate below; it is left as measured until a re-run.
 
 The first run on these questions scored **0.80**. Until this round every eval question had the
 ticker and fiscal year appended, a hint a real user never gives. Without it, the agent searched

@@ -65,7 +65,8 @@ def test_every_python_source_directory_is_linted(workflow):
         if path.is_dir()
         and not path.name.startswith((".", "_"))
         and path.name not in {"data", "results", "docs", "mlruns", "build", "htmlcov"}
-        and any(path.rglob("*.py"))
+        # node_modules: web/'s packages ship Python of their own, which nobody here wrote.
+        and any("node_modules" not in p.parts for p in path.rglob("*.py"))
     }
     missing = sorted(name for name in expected if name not in covered)
     assert not missing, f"CI never lints {missing}; add them to the ruff check step"

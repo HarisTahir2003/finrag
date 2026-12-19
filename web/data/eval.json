@@ -1,0 +1,285 @@
+{
+  "agent": {
+    "date": "2026-12-19",
+    "config": {
+      "resolved_model": "gemini-2.5-flash",
+      "retrieval_mode": "hybrid",
+      "rerank": "True",
+      "retrieval_k": "20",
+      "chunk_strategy": "semantic",
+      "index": "e5d2c29de987"
+    },
+    "metrics": {
+      "answer_accuracy": 0.9333,
+      "tool_path_accuracy": 0.95,
+      "calculator_compliance": 0.95,
+      "clarification_requests": 0.0,
+      "answered_with_figures": 1.0,
+      "gave_up": 0.0,
+      "malformed_tool_calls": 0,
+      "errors": 0,
+      "errors_all_attempts": 0,
+      "attempts": 1,
+      "cases": 20,
+      "quantitative_cases": 15
+    },
+    "cases": [
+      {
+        "id": "calc-aapl-2023-01",
+        "category": "calc",
+        "question": "What is the current ratio for Apple in 2023?",
+        "reference": "0.988 (current assets $143,566M / current liabilities $145,308M)",
+        "answer": "Apple's current ratio in 2023 was 0.988.",
+        "correct": true,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "calc-amzn-2022-02",
+        "category": "calc",
+        "question": "Calculate the net profit margin for Amazon in 2022.",
+        "reference": "-0.53% (net loss $2,722M / net sales $513,983M)",
+        "answer": "Amazon's net profit margin in 2022 was -0.53%. This is calculated by dividing the net income of $(2,722) million by the total revenue of $513,983 million.",
+        "correct": true,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "calc-tsla-2023-03",
+        "category": "calc",
+        "question": "What was the year-over-year growth in Tesla's total assets between 2022 and 2023?",
+        "reference": "29.49% (2023 $106,618M vs 2022 $82,338M)",
+        "answer": "Tesla's total assets grew by 29.49% year-over-year between 2022 and 2023.\n\nHere's the breakdown:\n* **Total assets in 2022:** $82,338 million\n* **Total assets in 2023:** $106,618 million\n\nThe calculation is as follows:\n((106,618 - 82,338) / 82,338) * 100 = 29.49%",
+        "correct": true,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "calc-msft-2023-04",
+        "category": "calc",
+        "question": "Calculate the debt-to-equity ratio for Microsoft for 2023.",
+        "reference": "0.229 (total debt $47,237M / total equity $206,223M)",
+        "answer": "For Microsoft in fiscal year 2023:\nTotal Debt: $47,237 million\nTotal Stockholders' Equity: $206,223 million\n\nDebt-to-Equity Ratio = Total Debt / Total Stockholders' Equity\nDebt-to-Equity Ratio = $47,237 million / $206,223 million = 0.229",
+        "correct": true,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "calc-nvda-2024-05",
+        "category": "calc",
+        "question": "What is the inventory turnover for Nvidia in fiscal 2024?",
+        "reference": "3.18x (COGS $16,621M / average inventory $5,221M)",
+        "answer": "Nvidia's inventory turnover for fiscal year 2024 is 3.18. This is calculated by dividing the cost of goods sold ($16,621 million) by the average inventory for fiscal years 2023 and 2024 (($5,300 million + $5,159 million) / 2 = $5,229.5 million).",
+        "correct": true,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "narrative-meta-2023-06",
+        "category": "narrative",
+        "question": "What does Meta's management identify as the primary risk regarding competition in 2023?",
+        "reference": "Intense competition from short-form video platforms, alternative social networks, and shifts in Family of Apps engagement.",
+        "answer": "Meta's management identifies several risks regarding competition in 2023. The primary risk revolves around competitors developing products, features, or services that are similar to Meta's or achieve greater acceptance, leading to reduced user engagement and potential loss of advertising market share.\n\nSpecifically, the 10-K report highlights:\n*   **Competitive products and services:** \"User growth and engagement are also impacted by a number of other factors, including competitive products and services, such as TikTok, that have reduced some users' engagement with our products and services...\" (Chunk 1)\n*   **Competitors' development and marketing efforts:** \"Our competitors may develop products, features, or services that are similar to ours or that achieve greater acceptance, may undertake more far-reaching and successful product development efforts or marketing campaigns, or may adopt more aggressive pricing policies.\" (Chunk 4)\n*   **Actions by major platforms:** \"For example, each of Apple and Google have integrated competitive products with iOS and Android, respectively. In addition, Apple has released changes to iOS that limit our ability, and the ability of others in the digital advertising industry, to target and measure ads effectively.\" (Chunk 4)\n*   **User engagement with alternative products:** \"We believe that some users, particularly younger users, are aware of and actively engaging with other products and services similar to, or as a substitute for, our products and services, and we believe that some users have reduced their use of and engagement with our products and services in favor of these other products and services.\" (Chunk 6)\n\nThese factors collectively pose a significant risk to Meta's ability to attract and retain users, maintain engagement, and generate revenue from advertising.",
+        "correct": null,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "narrative-googl-2022-07",
+        "category": "narrative",
+        "question": "Explain Google's strategy for AI investment as described in the 2022 MD&A.",
+        "reference": "An AI-first focus, integrating generative AI into Search and Cloud and investing in DeepMind and high-performance compute infrastructure.",
+        "answer": "Google's strategy for AI investment, as described in its 2022 MD&A, is multifaceted and emphasizes AI as a foundational and transformative technology critical to its mission. Key aspects of this strategy include:\n\n*   **Extensive Research and Development**: Google continuously invests in \"path-breaking and field-defining research and development\" to advance the frontier of AI and create more capable and useful AI applications.\n*   **Integration Across Core Products and Services**: AI is deeply embedded in Google's core products, such as Search, Ads, Lens, and Translate, enhancing their functionality and value. It also powers numerous solutions within Google Cloud, enabling customers to develop AI-powered applications and analyze data more efficiently.\n*   **Significant Infrastructure Investment**: The company invests heavily in technical infrastructure, including servers, network equipment, and data centers, to support the growth and demands of its AI initiatives.\n*   **Long-term \"Moonshot\" Approach**: Google views AI as a long-term, high-risk, high-reward \"moonshot\" opportunity, reflecting its commitment to tackling big problems and investing in innovative, potentially revolutionary projects.\n*   **User-Centric Product Development**: When developing new products and services that incorporate AI innovations, Google prioritizes the user experience.\n*   **Strategic Organizational Alignment**: To further integrate AI across the company, Google announced that DeepMind, previously reported under \"Other Bets,\" would be reported as part of Alphabet's corporate costs, reflecting its increasing collaboration with Google Services, Google Cloud, and Other Bets.\n*   **Acknowledgement of Risks**: Google recognizes that investments in new and evolving products and services, including those using AI, require significant investment and present ethical, technological, legal, and regulatory challenges.",
+        "correct": null,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "narrative-nflx-2023-08",
+        "category": "narrative",
+        "question": "What reasons does Netflix give for the change in its content spending strategy in 2023?",
+        "reference": "A focus on profitability and quality over quantity, compounded by production delays from industry strikes.",
+        "answer": "In 2023, Netflix decreased its cash payments for content assets by $3,519 million, a 21% reduction from the previous year. This change was a primary driver for the increase in net cash provided by operating activities.\n\nThe company's content spending strategy is focused on:\n*   **Cost-efficient programming:** Netflix aims to program an overall mix of content that delights members in a cost-efficient manner.\n*   **Selectivity:** The company is selective about the titles it adds and renews to its service.\n*   **Strategic investment in original content:** While original content requires more upfront cash, Netflix continues to significantly invest in it, particularly global original content, to differentiate its service and secure exclusive rights.",
+        "correct": null,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "narrative-v-2023-09",
+        "category": "narrative",
+        "question": "How does Visa describe the impact of cross-border travel recovery on its revenue in fiscal 2023?",
+        "reference": "Cross-border volume rose 22%, driving 29% growth in international transaction revenues as travel restrictions eased.",
+        "answer": "In fiscal year 2023, Visa's net revenues increased primarily due to the year-over-year growth in nominal cross-border volume, processed transactions, and nominal payments volume. This growth was partially offset by higher client incentives.",
+        "correct": null,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "narrative-jpm-2023-10",
+        "category": "narrative",
+        "question": "What are the key cybersecurity risks highlighted by JP Morgan in 2023?",
+        "reference": "AI-driven phishing, ransomware extortion, and vulnerabilities in third-party software supply chains.",
+        "answer": "JP Morgan highlighted several key cybersecurity risks in 2023:\n\n*   **Evolving and Sophisticated Cyber Attacks:** The techniques used in cyber attacks are constantly evolving and becoming more sophisticated, making them difficult to anticipate, detect, or prevent. These attacks can originate from a wide variety of sources, including nation-states, cyber-criminals, hacktivists, and even internal employees.\n*   **Third-Party and Client/Customer Risks:** JPM faces significant cybersecurity risks from third parties it does business with, such as vendors, supply chain partners, exchanges, and clearing houses. Incidents like system breakdowns, employee misconduct, ransomware, and supply-chain compromises affecting these third parties can materially impact JPM. Additionally, clients and customers can be sources of risk, especially when their systems are beyond JPM's direct control.\n*   **Vulnerabilities in Systems and Controls:** There is a risk associated with the failure to discover or address known vulnerabilities or shortcomings in cybersecurity controls in a timely manner. This includes issues related to preventing unauthorized access, secure software development practices, identity and access management, detecting zero-day vulnerabilities, protecting against attacks on third-party vendors (including open-source software), and maintaining effective technology asset management.\n*   **Data Misappropriation and Loss:** A primary concern is the unauthorized access to and misappropriation of confidential information belonging to JPM, its clients, customers, counterparties, employees, or regulators. This also includes the risk of data manipulation or destruction.\n*   **Operational Disruption and Service Degradation:** Cyber attacks can lead to significant disruptions of JPM's operations, including the inability to fully recover and restore data, extended delays in services, and impairment of transaction execution. This encompasses distributed denial-of-service (DDoS) attacks and ransomware.\n*   **Financial and Reputational Harm:** Successful cyber attacks can result in substantial financial losses, demands for ransom, unintended violations of privacy laws, litigation, regulatory fines, loss of confidence among clients and customers, and severe damage to JPM's reputation.\n*   **Geopolitical Tensions and Advanced Technologies:** Heightened geopolitical tensions contribute to a higher volume and complexity of cyber attacks. Furthermore, advances in artificial intelligence (e.g., for social engineering attacks) and quantum computing (potentially nullifying existing information protections) are identified as factors that could increase future security breach risks.\n*   **Integration Risks:** The acquisition and integration of new businesses present cybersecurity challenges, as system integration can be complex and may require extensive remediation or enhancement of controls.",
+        "correct": null,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "mixed-aapl-2023-11",
+        "category": "mixed",
+        "question": "Did Apple's R&D as a percentage of sales increase in 2023, and what drove that change?",
+        "reference": "Yes, to 7.8% from 6.7%, driven by headcount-related expenses and product development engineering costs.",
+        "answer": "Apple's Research and Development (R&D) as a percentage of sales increased in 2023.\n\nHere are the figures:\n*   **2023:**\n    *   Research and development expenses: $29,915 million\n    *   Total net sales: $383,285 million\n    *   R&D as a percentage of sales: $29,915 million / $383,285 million = 7.80%\n*   **2022:**\n    *   Research and development expenses: $26,251 million\n    *   Total net sales: $394,328 million\n    *   R&D as a percentage of sales: $26,251 million / $394,328 million = 6.66%\n\nThe R&D as a percentage of sales increased from 6.66% in 2022 to 7.80% in 2023.\n\nThis change was primarily driven by increases in headcount-related expenses.",
+        "correct": true,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "mixed-amzn-2023-12",
+        "category": "mixed",
+        "question": "Calculate Amazon's return on assets for 2023 and explain management's view on asset utilisation efficiency.",
+        "reference": "ROA about 6.12%. Management prioritised regionalisation of the fulfilment network to cut transport distances and improve unit efficiency.",
+        "answer": "Amazon's Return on Assets for 2023 was 5.76%.\n\nManagement's View on Asset Utilization Efficiency:\nAmazon's management discusses their focus on \"long-term, sustainable growth in free cash flows,\" which they state is \"driven primarily by increasing operating income and efficiently managing accounts receivable, inventory, accounts payable, and cash capital expenditures, including our decision to purchase or lease property and equipment.\" They also emphasize \"efficiently managing our operating costs, partially offset by investments we make in longer-term strategic initiatives, including capital expenditures focused on improving the customer experience.\"\n\nThey also state their intention to \"invest efficiently in numerous areas of technology and infrastructure so we may continue to enhance the customer experience and improve our process efficiency through rapid technology developments, while operating at an ever increasing scale.\" This includes investments in AWS and infrastructure to enhance customer experience and improve process efficiencies. They expect spending in technology and infrastructure to increase over time as they add employees and infrastructure.\n\nFurthermore, management acknowledges the complexity of their global operations and the strain it can place on resources, and that \"failure to manage growth effectively could damage our reputation, limit our growth, and negatively affect our operating results.\" They also mention that \"failures to adequately predict customer demand and consumer spending patterns or otherwise optimize and operate our fulfillment network and data centers successfully from time to time result in excess or insufficient fulfillment or data center capacity, service interruptions, increased costs, and impairment charges, any of which could materially harm our business.\" They aim to optimize inventory management and staffing in their fulfillment network to avoid increased shipping costs.",
+        "correct": true,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "mixed-tsla-2022-13",
+        "category": "mixed",
+        "question": "What was Tesla's gross margin in 2022, and what specific headwinds affected it?",
+        "reference": "25.6%. Headwinds included lithium prices, raw material inflation, and ramping the Berlin and Austin factories.",
+        "answer": "In 2022, Tesla's total gross margin was 25.6%.\n\nThe specific headwinds that affected Tesla's gross margin in 2022 included:\n\n*   **Changes in automotive sales revenue and cost of automotive sales revenue**: This was the primary driver for the decrease in automotive gross margin.\n*   **Strengthening of the United States dollar against other foreign currencies**: This had a negative impact on revenues measured in U.S. dollars and increased costs as a percentage of revenues.\n*   **Global shortage of semiconductors and temporary manufacturing shutdowns**: These supply chain disruptions impacted production.\n*   **Inflationary pressures and rising interest rates**: These factors increased costs and impacted the affordability of vehicle financing.\n*   **Increased raw material costs**: Fluctuations and increases in the prices of raw materials like lithium, nickel, and cobalt for battery cells reduced profitability.\n*   **Increased competition and the cyclical nature of the automotive industry**: These factors could lead to increased volatility and impact pricing and order rates.",
+        "correct": true,
+        "tool_path_ok": false,
+        "calculator_ok": false
+      },
+      {
+        "id": "mixed-nvda-2024-14",
+        "category": "mixed",
+        "question": "Analyse the change in NVIDIA's cash, cash equivalents and marketable securities from fiscal 2023 to 2024 and why it increased.",
+        "reference": "Cash, cash equivalents and marketable securities grew about $12.7B to $26.0B, driven by record Data Center revenue.",
+        "answer": "NVIDIA's cash, cash equivalents, and marketable securities increased from $13,296 million in fiscal year 2023 to $25,984 million in fiscal year 2024.\n\nThe change is calculated as follows:\n$25,984 million (FY2024) - $13,296 million (FY2023) = $12,688 million increase.\n\nThe primary reason for this increase is the significant growth in cash provided by operating activities in fiscal year 2024 compared to fiscal year 2023, driven by revenue growth. Net cash provided by operating activities was $28,090 million in fiscal year 2024, a substantial increase from $5,641 million in fiscal year 2023.",
+        "correct": true,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "mixed-meta-2023-15",
+        "category": "mixed",
+        "question": "How did Meta's Family of Apps operating margin change in 2023, and what cost reductions does management describe?",
+        "reference": "Family of Apps operating margin rose from 37% to 47%, alongside cost reductions from scaling back budgets, shrinking the real estate footprint, and layoffs and restructurings.",
+        "answer": "This is a 10 percentage point increase.\n\nManagement describes several cost reduction measures undertaken in 2023, including:\n*   **Scaling back budgets**\n*   **Reducing company perks**\n*   **Shrinking real estate footprint**\n*   **Employee layoffs and restructurings**\n\nThese efforts resulted in a decrease in marketing and sales expenses due to lower marketing and promotional expenses and reduced payroll and related expenses from a decrease in employee headcount. General and administrative expenses also decreased due to lower payroll and related expenses from a reduction in employee headcount.",
+        "correct": false,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "mixed-msft-2023-16",
+        "category": "mixed",
+        "question": "What is Microsoft's cloud revenue growth rate for fiscal 2023, and how does management explain Azure demand?",
+        "reference": "22% growth to about $111B, attributed to a structural shift as customers migrated workloads to AI-optimised infrastructure.",
+        "answer": "Microsoft's cloud revenue growth rate for fiscal year 2023 was 22%.\n\nManagement explains Azure demand by highlighting its comprehensive set of cloud services, which offer developers, IT professionals, and enterprises the freedom to build, deploy, and manage applications on any platform or device. Key drivers include:\n*   **Consumption-based services:** Azure revenue is primarily influenced by infrastructure-as-a-service and platform-as-a-service consumption-based services, as well as per-user-based services like Enterprise Mobility + Security.\n*   **AI capabilities:** Azure AI offerings provide a competitive advantage, enabling companies to optimize and scale their business with machine learning. Azure's AI-optimized infrastructure supports advanced models like GPT-4, allowing customers to integrate large language models and develop next-generation AI applications. The partnership with OpenAI, where Azure powers all of OpenAI's workloads, is also a significant factor.\n*   **Hybrid consistency, developer productivity, and security:** Azure's global scale uniquely offers hybrid consistency, developer productivity, AI capabilities, and trusted security and compliance.\n*   **Support for IoT and intelligent edge:** The intelligent cloud and intelligent edge offerings are connected to the growth of the Internet of Things (IoT), and the success in driving ubiquitous computing and ambient intelligence depends on the adoption of Azure, Azure AI, and Azure IoT Edge.\n*   **Expanding datacenter capacity:** Microsoft is expanding its datacenter locations and increasing server capacity to meet the evolving needs of customers, particularly given the growing demand for AI services.",
+        "correct": true,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "mixed-nflx-2022-17",
+        "category": "mixed",
+        "question": "Calculate Netflix's free cash flow for 2022 and explain why it differed from net income.",
+        "reference": "FCF about $1.6B against net income of $4.5B; the gap is non-cash amortisation of content assets versus cash spent on production.",
+        "answer": "Free Cash Flow = $1,618,528 thousand\n\nNetflix's net income for 2022 was $4,491,924 thousand.\n\nFree cash flow differed from net income primarily due to the following factors:\n*   **Cash payments for content assets over amortization expense:** This was the largest difference, amounting to $2,634 million. This means Netflix spent significantly more cash on acquiring and producing content than the accounting expense recognized for content amortization in 2022.\n*   **Non-cash remeasurement gain on euro-denominated debt:** A gain of $353 million from the remeasurement of euro-denominated debt is a non-cash item that increased net income but did not affect cash flow.\n*   **Other non-favorable working capital differences:** These amounted to $461 million and represent other changes in current assets and liabilities that reduced cash flow relative to net income.\n*   **Non-cash stock-based compensation expenses:** This was a non-cash expense of $575 million that reduced net income but did not affect cash flow, partially offsetting the other differences.",
+        "correct": true,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "mixed-googl-2023-18",
+        "category": "mixed",
+        "question": "What was Alphabet's effective tax rate in 2023, and what discrete tax items influenced it?",
+        "reference": "About 14%, down from 16%, influenced by a $1.2B discrete benefit from a valuation allowance reversal and geographic income mix.",
+        "answer": "Alphabet's effective tax rate in 2023 was 13.9%.\n\nThe discrete tax items that influenced this rate were:\n*   A rule change by the IRS in 2023 allowing taxpayers to temporarily apply the regulations in effect prior to 2022 related to U.S. federal foreign tax credits.\n*   A separate rule change with interim guidance on the capitalization and amortization of R&D expenses.\n\nThese changes resulted in a cumulative one-time adjustment applicable to the prior period, which was recorded in 2023 and contributed to the decrease in the effective tax rate from 2022 to 2023. The positive effect of these rule changes was partially offset by changes in uncertain tax benefits and a decrease in the U.S. federal Foreign Derived Intangible Income tax deduction.",
+        "correct": true,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "mixed-v-2022-19",
+        "category": "mixed",
+        "question": "Calculate Visa's dividend payout ratio for fiscal 2022 and explain its capital return philosophy.",
+        "reference": "About 21% (dividends $3,203M / net income $14,957M). Organic growth and acquisitions first, then consistent dividend growth and opportunistic buybacks.",
+        "answer": "Visa's dividend payout ratio for fiscal year 2022 was 21.4%.\n\nVisa's capital return philosophy is to provide adequate liquidity for operations, commitments, development activities, and capital expenditures. Their treasury policies aim to manage liquidity risk and ensure timely completion of payment settlement activities, payment of litigation settlements, and planned capital investments. They also prioritize paying dividends and repurchasing shares at the discretion of their board of directors, and investing excess cash in securities to meet working capital and liquidity needs while earning additional income. The declaration and payment of future dividends are subject to board approval, considering factors such as financial condition, operating results, available cash, and current and anticipated cash needs.",
+        "correct": true,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      },
+      {
+        "id": "mixed-jpm-2022-20",
+        "category": "mixed",
+        "question": "What was JPMorgan's CET1 capital ratio in 2022, and how did the First Republic acquisition affect the outlook?",
+        "reference": "CET1 was 13.2%. The 2022 report does not mention First Republic, which was acquired in May 2023.",
+        "answer": "JPMorgan's Standardized CET1 capital ratio in 2022 was 13.2%. The Advanced CET1 capital ratio was 13.6%.\n\nThe 2022 10-K filing for JPMorgan Chase does not contain information about the First Republic acquisition or its impact on the outlook, as the acquisition occurred in May 2023, after the fiscal year covered by this report.",
+        "correct": true,
+        "tool_path_ok": true,
+        "calculator_ok": true
+      }
+    ]
+  },
+  "retrieval": {
+    "date": "2026-12-19",
+    "config": {
+      "resolved_model": null,
+      "retrieval_mode": "hybrid",
+      "rerank": "True",
+      "retrieval_k": "20",
+      "chunk_strategy": "semantic",
+      "index": "e5d2c29de987"
+    },
+    "metrics": {
+      "hit_rate": 1.0,
+      "mrr": 0.8243,
+      "filter_accuracy": 1.0,
+      "cases": 30,
+      "empty_retrievals": 0
+    }
+  },
+  "ragas": {
+    "retrieved": {
+      "date": "2026-12-19",
+      "config": {
+        "resolved_model": "gemini-2.5-flash",
+        "retrieval_mode": "hybrid",
+        "rerank": "True",
+        "retrieval_k": "20",
+        "chunk_strategy": "semantic",
+        "index": "e5d2c29de987"
+      },
+      "metrics": {
+        "ragas_faithfulness": 0.5,
+        "ragas_answer_relevancy": 0.5615,
+        "ragas_context_precision": 0.1168,
+        "samples": 5,
+        "judge": "vertex/gemini-2.5-flash"
+      }
+    },
+    "gold": {
+      "date": "2026-12-19",
+      "config": {
+        "resolved_model": "gemini-2.5-flash",
+        "retrieval_mode": "hybrid",
+        "rerank": "True",
+        "retrieval_k": "20",
+        "chunk_strategy": "semantic",
+        "index": "e5d2c29de987"
+      },
+      "metrics": {
+        "ragas_faithfulness": 0.3,
+        "ragas_answer_relevancy": 0.7432,
+        "ragas_context_precision": 0.65,
+        "samples": 5,
+        "judge": "vertex/gemini-2.5-flash"
+      }
+    }
+  }
+}

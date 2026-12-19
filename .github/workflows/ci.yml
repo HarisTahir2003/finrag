@@ -33,15 +33,39 @@ jobs:
           pip install -e ".[dev,api,app]"
 
       - name: Lint
-        run: ruff check src tests app.py deploy
+        run: ruff check src tests app.py deploy scripts
 
       - name: Format check
-        run: ruff format --check src tests app.py deploy
+        run: ruff format --check src tests app.py deploy scripts
 
       - name: Test
         env:
           FINRAG_CHUNK_STRATEGY: recursive
         run: pytest --cov=finrag --cov-report=term-missing
+
+  web:
+    name: web UI lint, tests and static build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      # The tick-and-tie matcher: which figures in an answer agree with which passage.
+      - run: npm test
+      # The site is a static export, so anything that needs a server fails here
+      # rather than at deploy.
+      - run: npm run build
 
   quality-gate:
     name: retrieval quality gate
