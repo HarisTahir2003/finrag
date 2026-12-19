@@ -29,8 +29,9 @@ jobs:
           python -m pip install --upgrade pip
           # api and app so the HTTP and Streamlit tests actually run rather
           # than importorskip past themselves -- both surfaces were previously
-          # uncovered by CI entirely.
-          pip install -e ".[dev,api,app]"
+          # uncovered by CI entirely. groq for langchain-classic: the agent's
+          # cache tests build a real executor (offline, no key needed).
+          pip install -e ".[dev,api,app,groq]"
 
       - name: Lint
         run: ruff check src tests app.py deploy scripts

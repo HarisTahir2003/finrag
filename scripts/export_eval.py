@@ -22,7 +22,15 @@ ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "results"
 OUT = ROOT / "web" / "data" / "eval.json"
 # The settings a reader can act on; the run files carry everything.
-CONFIG = ("resolved_model", "retrieval_mode", "rerank", "retrieval_k", "chunk_strategy", "index")
+CONFIG = (
+    "resolved_model",
+    "thinking_budget",
+    "retrieval_mode",
+    "rerank",
+    "retrieval_k",
+    "chunk_strategy",
+    "index",
+)
 
 
 def latest(run: str, **match: str) -> dict:

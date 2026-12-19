@@ -1,0 +1,102 @@
+name: Deploy
+
+# Never on a push to main: a deploy is a decision. Push a v* tag, or run it by
+# hand from the Actions tab. GCP access is keyless (Workload Identity
+# Federation), granted only to this repository's v* tags and main.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PROJECT: gen-lang-client-0537639193
+  REGION: us-central1
+  IMAGE: us-central1-docker.pkg.dev/gen-lang-client-0537639193/finrag/api
+  # Cloud Run's deterministic address: fixed by service, project number and region.
+  API_URL: https://finrag-api-919993758498.us-central1.run.app
+  PAGES_PROJECT: finrag
+  # Public by design: it is served in every page.
+  TURNSTILE_SITE_KEY: "TODO-set-at-provisioning"
+
+jobs:
+  test:
+    name: unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev,api,app,groq]"
+      - run: pytest
+        env:
+          FINRAG_CHUNK_STRATEGY: recursive
+
+  api:
+    name: API to Cloud Run
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/919993758498/locations/global/workloadIdentityPools/github/providers/finrag
+          service_account: finrag-deployer@gen-lang-client-0537639193.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
+
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          # Shared with CI's image build, so torch is rarely reinstalled.
+          cache-from: type=gha,scope=Dockerfile
+          cache-to: type=gha,mode=max,scope=Dockerfile
+
+      - run: deploy/gcp/deploy-api.sh "$IMAGE:$GITHUB_SHA"
+
+      # Retrieval runs no model, so this checks the index and the reranker for free.
+      - name: Smoke test
+        run: |
+          curl -fsS --retry 6 --retry-delay 10 --retry-all-errors "$API_URL/ready"
+          curl -fsS -X POST "$API_URL/search" -H 'Content-Type: application/json' \
+            -d '{"query": "total net sales", "ticker": "AAPL", "fiscal_year": 2024, "k": 3}' \
+            | python3 -c "import json, sys; assert json.load(sys.stdin)['count'] == 3"
+
+  web:
+    name: web UI to Cloudflare Pages
+    needs: api
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: ${{ env.API_URL }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ env.TURNSTILE_SITE_KEY }}
+      - run: npx --yes wrangler@4 pages deploy out --project-name "$PAGES_PROJECT" --branch main
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

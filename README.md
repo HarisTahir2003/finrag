@@ -513,6 +513,12 @@ tool-path miss is Tesla: it quotes the 25.6% gross margin the filing states inst
 it, so the calculator the case expects is never called. That may be the case's defect rather than
 the agent's, the same kind as Alphabet's tax rate below; it is left as measured until a re-run.
 
+**With thinking off** (`FINRAG_THINKING_BUDGET=0`, which the public demo runs), the same suite
+scored answer_accuracy **1.00** (15 of 15), tool_path_accuracy 0.95 and calculator_compliance 0.95,
+with Tesla again the one miss. Thinking tokens are billed as output, so turning them off cuts cost
+without a measurable loss in accuracy. Each case costs about a cent either way, because every step
+resends the twenty retrieved passages.
+
 The first run on these questions scored **0.80**. Until this round every eval question had the
 ticker and fiscal year appended, a hint a real user never gives. Without it, the agent searched
 Alphabet as `GOOG` (the index has `GOOGL`), found nothing and gave up. It also asked for

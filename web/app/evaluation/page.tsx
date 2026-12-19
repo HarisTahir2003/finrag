@@ -16,9 +16,10 @@ export default function EvaluationPage() {
       <section className="max-w-[65ch]">
         <h1 className="text-3xl leading-tight font-semibold tracking-tight">How well it works</h1>
         <p className="mt-3 text-lg">
-          Measured {agent.date} on the index this demo serves: {agent.config.resolved_model}, hybrid keyword and
-          vector search with reranking, {agent.config.retrieval_k} passages per search. The samples are small, so the
-          counts matter more than the decimals: one question changing its answer moves a score by 0.07.
+          Measured {agent.date} with the configuration this demo serves: {agent.config.resolved_model}
+          {agent.config.thinking_budget === "0" ? " with thinking turned off" : ""}, hybrid keyword and vector search
+          with reranking, {agent.config.retrieval_k} passages per search. The samples are small, so the counts matter
+          more than the decimals: one question changing its answer moves a score by 0.07.
         </p>
       </section>
 
