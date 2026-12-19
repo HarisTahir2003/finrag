@@ -19,6 +19,36 @@ def _env(name: str, default: str) -> str:
     return value if value not in (None, "") else default
 
 
+def _env_int(name: str, default: int) -> int:
+    """An integer setting. A bad value names the variable instead of a bare traceback."""
+    raw = _env(name, str(default))
+    try:
+        return int(raw)
+    except ValueError:
+        raise ValueError(f"{name}={raw!r} is not an integer") from None
+
+
+_TRUE = ("1", "true", "yes", "on")
+_FALSE = ("0", "false", "no", "off")
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    """One parser for every switch.
+
+    There used to be three: FINRAG_LLM_CACHE=false left the cache on (only "0"
+    disabled it) and FINRAG_RERANK=off left reranking on. Anything outside the
+    two lists is refused rather than read as whichever default happened to apply.
+    """
+    raw = _env(name, "").strip().lower()
+    if not raw:
+        return default
+    if raw in _TRUE:
+        return True
+    if raw in _FALSE:
+        return False
+    raise ValueError(f"{name}={raw!r} is not a boolean; use one of {_TRUE + _FALSE}")
+
+
 @dataclass(frozen=True)
 class Settings:
     """Everything the pipeline needs to know about its environment."""
@@ -44,7 +74,7 @@ class Settings:
     # Empty means "use the default for the selected backend" -- see finrag.llm.
     chat_model: str = field(default_factory=lambda: _env("FINRAG_CHAT_MODEL", ""))
     max_output_tokens: int = field(
-        default_factory=lambda: int(_env("FINRAG_MAX_OUTPUT_TOKENS", "4000"))
+        default_factory=lambda: _env_int("FINRAG_MAX_OUTPUT_TOKENS", 4000)
     )
 
     # ---- Free-tier survival -------------------------------------------------
@@ -61,7 +91,7 @@ class Settings:
     llm_fallbacks: str = field(default_factory=lambda: _env("FINRAG_LLM_FALLBACKS", ""))
     # Cache identical LLM calls in SQLite so re-running an unchanged evaluation
     # costs zero tokens. On by default for eval commands; "0" disables.
-    llm_cache: bool = field(default_factory=lambda: _env("FINRAG_LLM_CACHE", "1") != "0")
+    llm_cache: bool = field(default_factory=lambda: _env_bool("FINRAG_LLM_CACHE", True))
     # Trim retrieved context to a token budget before it reaches the model.
     # "auto" resolves per backend: free tiers with hard request-size ceilings
     # (Cerebras 8K, GitHub Models 8K-in) get 6000, everything else unlimited.
@@ -82,11 +112,7 @@ class Settings:
     # through a cross-encoder. That is roughly 1% of an agent answer, which
     # takes tens of seconds across several LLM calls, and would be a much larger
     # share of a bare search endpoint. Set FINRAG_RERANK=0 there.
-    rerank: bool = field(
-        default_factory=lambda: (
-            _env("FINRAG_RERANK", "1").strip().lower() not in ("0", "false", "no", "")
-        )
-    )
+    rerank: bool = field(default_factory=lambda: _env_bool("FINRAG_RERANK", True))
     # ms-marco-MiniLM-L-6-v2 is ~80MB. bge-reranker-base scores better and is
     # ~1.1GB, which on an 8GB machine competes with the embedding model already
     # resident -- a real constraint here, not a hypothetical one.
@@ -96,14 +122,12 @@ class Settings:
     # How many candidates to fetch before reordering. Reranking can only
     # promote what retrieval surfaced, so this is the real recall ceiling;
     # retrieval_k is what survives to the model.
-    rerank_candidates: int = field(
-        default_factory=lambda: int(_env("FINRAG_RERANK_CANDIDATES", "50"))
-    )
+    rerank_candidates: int = field(default_factory=lambda: _env_int("FINRAG_RERANK_CANDIDATES", 50))
 
     # Off by default because it was measured, not assumed. See
     # retrieval.expand_query: on the real corpus it halved hit rate.
     query_expansion: bool = field(
-        default_factory=lambda: _env("FINRAG_QUERY_EXPANSION", "").lower() in ("1", "true", "yes")
+        default_factory=lambda: _env_bool("FINRAG_QUERY_EXPANSION", False)
     )
 
     # --- spending limits for a shared key ---------------------------------
@@ -117,20 +141,20 @@ class Settings:
     # Generous enough that ordinary local use never notices. Set either to 0 to
     # disable that scope rather than to block everything.
     questions_per_session: int = field(
-        default_factory=lambda: int(_env("FINRAG_QUESTIONS_PER_SESSION", "20"))
+        default_factory=lambda: _env_int("FINRAG_QUESTIONS_PER_SESSION", 20)
     )
     session_window_seconds: int = field(
-        default_factory=lambda: int(_env("FINRAG_SESSION_WINDOW_SECONDS", "3600"))
+        default_factory=lambda: _env_int("FINRAG_SESSION_WINDOW_SECONDS", 3600)
     )
     questions_per_day: int = field(
-        default_factory=lambda: int(_env("FINRAG_QUESTIONS_PER_DAY", "300"))
+        default_factory=lambda: _env_int("FINRAG_QUESTIONS_PER_DAY", 300)
     )
 
     # How long one question may run before the reader is told it gave up. The
     # agent takes 15-45s normally; well past that is a stalled provider, and
     # waiting silently is the worst of both outcomes.
     answer_timeout_seconds: int = field(
-        default_factory=lambda: int(_env("FINRAG_ANSWER_TIMEOUT_SECONDS", "120"))
+        default_factory=lambda: _env_int("FINRAG_ANSWER_TIMEOUT_SECONDS", 120)
     )
 
     # Read timeout on a single provider HTTP call. Distinct from the answer
@@ -141,7 +165,7 @@ class Settings:
     # bypasses its own 60s default, leaving httpx with no read timeout at all.
     # Setting it restores a bound and makes the answer-timeout check reachable.
     request_timeout_seconds: int = field(
-        default_factory=lambda: int(_env("FINRAG_REQUEST_TIMEOUT_SECONDS", "60"))
+        default_factory=lambda: _env_int("FINRAG_REQUEST_TIMEOUT_SECONDS", 60)
     )
 
     # Client-side retries per provider call. Six is deliberate and stays the
@@ -151,7 +175,7 @@ class Settings:
     # It is the wrong number for a public demo on a metered free tier, though.
     # Each retry is another request against the daily quota, so one rate-limited
     # question can cost seven. Lower it there, not here.
-    max_retries: int = field(default_factory=lambda: int(_env("FINRAG_MAX_RETRIES", "6")))
+    max_retries: int = field(default_factory=lambda: _env_int("FINRAG_MAX_RETRIES", 6))
 
     # Hard ceiling on tool calls per question. The agent resends its entire
     # scratchpad on every LLM round, so worst-case tokens grow with the square
@@ -160,7 +184,7 @@ class Settings:
     # is 1-2 searches plus maybe one calculation, so six is generous headroom
     # while capping the runaway.
     agent_max_iterations: int = field(
-        default_factory=lambda: int(_env("FINRAG_AGENT_MAX_ITERATIONS", "6"))
+        default_factory=lambda: _env_int("FINRAG_AGENT_MAX_ITERATIONS", 6)
     )
 
     max_context_tokens_raw: str = field(
@@ -194,14 +218,14 @@ class Settings:
     # truncates the prompt without saying so, which presents as the model
     # ignoring its context rather than never having received it.
     ollama_context_length: int = field(
-        default_factory=lambda: int(_env("FINRAG_OLLAMA_NUM_CTX", "16384"))
+        default_factory=lambda: _env_int("FINRAG_OLLAMA_NUM_CTX", 16384)
     )
 
     # "semantic" chunks on document structure via unstructured; "recursive" is
     # the faster fixed-width splitter. See finrag.chunking for the trade-off.
     chunk_strategy: str = field(default_factory=lambda: _env("FINRAG_CHUNK_STRATEGY", "semantic"))
-    chunk_size: int = field(default_factory=lambda: int(_env("FINRAG_CHUNK_SIZE", "3000")))
-    chunk_overlap: int = field(default_factory=lambda: int(_env("FINRAG_CHUNK_OVERLAP", "300")))
+    chunk_size: int = field(default_factory=lambda: _env_int("FINRAG_CHUNK_SIZE", 3000))
+    chunk_overlap: int = field(default_factory=lambda: _env_int("FINRAG_CHUNK_OVERLAP", 300))
 
     collection_name: str = field(default_factory=lambda: _env("FINRAG_COLLECTION", "sec_10k"))
     # 20, and the reasoning is worth keeping because the obvious answer is
@@ -216,7 +240,7 @@ class Settings:
     # are supported. Selecting k on the retrieval curve alone would have
     # shipped a regression that every retrieval metric called free.
     # See docs/k-sweep-light.png.
-    retrieval_k: int = field(default_factory=lambda: int(_env("FINRAG_RETRIEVAL_K", "20")))
+    retrieval_k: int = field(default_factory=lambda: _env_int("FINRAG_RETRIEVAL_K", 20))
 
     sec_contact_email: str = field(default_factory=lambda: _env("SEC_CONTACT_EMAIL", ""))
     sec_company_name: str = field(default_factory=lambda: _env("SEC_COMPANY_NAME", "finrag"))
@@ -232,7 +256,12 @@ class Settings:
         """
         raw = self.max_context_tokens_raw.strip().lower()
         if raw != "auto":
-            return int(raw)
+            try:
+                return int(raw)
+            except ValueError:
+                raise ValueError(
+                    f"FINRAG_MAX_CONTEXT_TOKENS={raw!r} is neither 'auto' nor an integer"
+                ) from None
 
         backend = self.llm_backend.lower()
         if backend in ("cerebras", "github"):

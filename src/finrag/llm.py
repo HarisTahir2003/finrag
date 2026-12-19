@@ -222,6 +222,7 @@ def get_chat_model(settings: Settings | None = None, **overrides: Any) -> Any:
                 "The Anthropic backend needs: pip install 'finrag[anthropic]'"
             ) from exc
         params.setdefault("max_tokens", settings.max_output_tokens)
+        params.setdefault("timeout", settings.request_timeout_seconds)
         return ChatAnthropic(model=model, **params)
 
     if backend == "google":
@@ -230,6 +231,7 @@ def get_chat_model(settings: Settings | None = None, **overrides: Any) -> Any:
         except ImportError as exc:
             raise ImportError("The Google backend needs: pip install 'finrag[google]'") from exc
         params.setdefault("max_output_tokens", settings.max_output_tokens)
+        params.setdefault("request_timeout", settings.request_timeout_seconds)
         return ChatGoogleGenerativeAI(model=model, **params)
 
     if backend == "groq":
@@ -258,6 +260,7 @@ def get_chat_model(settings: Settings | None = None, **overrides: Any) -> Any:
         params.setdefault("max_output_tokens", settings.max_output_tokens)
         params.setdefault("project", settings.gcp_project)
         params.setdefault("location", settings.gcp_location)
+        params.setdefault("timeout", settings.request_timeout_seconds)
         params.pop("max_tokens", None)
         return ChatVertexAI(model=model, **params)
 
@@ -276,6 +279,9 @@ def get_chat_model(settings: Settings | None = None, **overrides: Any) -> Any:
         # models answering in a fraction of the space every other backend got
         # -- a comparison would have measured that truncation, not the model.
         params.setdefault("num_predict", settings.max_output_tokens)
+        # A local model can be slow, never silent: the timeout bounds a hung
+        # server, so it is the read timeout of the httpx client underneath.
+        params.setdefault("client_kwargs", {"timeout": settings.request_timeout_seconds})
         params.pop("max_tokens", None)
         # Retries are handled by the caller for local models; the parameter is
         # not part of the ChatOllama signature.
@@ -295,7 +301,14 @@ def _openai_compatible(backend: str, settings: Settings, **overrides: Any) -> An
         ) from exc
 
     preset = PROVIDER_PRESETS[backend]
-    key = os.environ.get(preset.key_env) or os.environ.get("FINRAG_LLM_API_KEY")
+    # A caller's key wins over the environment. Left in **overrides it was
+    # passed twice -- api_key=key and again inside **params -- which is a
+    # TypeError on every call that supplied one.
+    key = (
+        overrides.pop("api_key", None)
+        or os.environ.get(preset.key_env)
+        or os.environ.get("FINRAG_LLM_API_KEY")
+    )
     if not key:
         raise RuntimeError(
             f"{preset.key_env} is not set. The {backend} backend needs it; "
@@ -424,9 +437,21 @@ def required_api_key(settings: Settings | None = None) -> str | None:
     return keys[backend]
 
 
-# Ordered longest-window-first: a message naming the daily window is a daily
-# problem even though it also matches the generic "rate limit" phrasing.
-_DAILY_MARKERS = ("per day", "per-day", "rpd", "daily limit", "daily quota", "quota exceeded")
+# A message naming the daily window is a daily problem even though it also
+# matches the generic "rate limit" phrasing.
+_DAILY_MARKERS = (
+    "per day",
+    "per-day",
+    "per_day",
+    "rpd",
+    "daily limit",
+    "daily quota",
+    "quota exceeded",
+)
+# Checked before the daily markers. Gemini and Vertex word a per-minute 429 as
+# "Quota exceeded for ... per minute", which matched "quota exceeded" and told
+# visitors the day's budget was gone when waiting a few seconds would do.
+_MINUTE_MARKERS = ("per minute", "per-minute", "per_minute", "(rpm)", "(tpm)")
 _MISSING_KEY_MARKERS = (
     "api_key client option must be set",
     "must be set either by passing",
@@ -476,10 +501,14 @@ def classify_provider_error(exc: BaseException) -> str:
     rate_limited = (
         status == 429 or "ratelimit" in text or "rate limit" in text or "rate_limit" in text
     )
+    per_minute = any(m in text for m in _MINUTE_MARKERS)
+    daily = not per_minute and any(m in text for m in _DAILY_MARKERS)
     if rate_limited:
-        return "quota" if any(m in text for m in _DAILY_MARKERS) else "rate_limit"
+        return "quota" if daily else "rate_limit"
 
     # A quota can also surface as a plain message with no status attached.
-    if any(m in text for m in _DAILY_MARKERS):
+    if daily:
         return "quota"
+    if per_minute and "quota" in text:
+        return "rate_limit"
     return "other"

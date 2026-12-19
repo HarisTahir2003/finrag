@@ -43,11 +43,21 @@ _state: dict[str, Any] = {"agent": None, "store": None, "settings": None}
 
 
 def _load() -> None:
+    from .bootstrap import ensure_index
     from .ingest.index import open_store
 
     settings = get_settings()
-    store = open_store(settings)
     _state["settings"] = settings
+    _state["store"] = _state["agent"] = None
+
+    # Unpack the shipped archive before anything opens the store: an opened
+    # store is a non-empty directory, and ensure_index never unpacks over one.
+    try:
+        ensure_index(settings)
+        store = open_store(settings)
+    except Exception as exc:  # noqa: BLE001 - /health and /ready must still answer
+        log.error("no usable index (%s); /search and /ask will return 503", exc)
+        return
     _state["store"] = store
 
     # The reranker is baked into the image but still loads into *this process*
@@ -75,7 +85,8 @@ def _load() -> None:
 async def lifespan(_app: FastAPI):
     _load()
     yield
-    _state.clear()
+    # No teardown: clearing _state here raced in-flight requests into KeyErrors,
+    # and the process is exiting anyway.
 
 
 app = FastAPI(
@@ -263,6 +274,8 @@ def search(request: SearchRequest) -> SearchResponse:
 
     from .retrieval import search_filing
 
+    if _state.get("store") is None:
+        raise HTTPException(status_code=503, detail="No index is loaded; GET /ready says why.")
     settings = _state["settings"]
     if request.k:
         settings = replace(settings, retrieval_k=request.k)

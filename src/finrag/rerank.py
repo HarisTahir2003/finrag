@@ -18,6 +18,7 @@ failures, which is what reranking is for.
 from __future__ import annotations
 
 import logging
+import threading
 from typing import Any
 
 from .config import Settings, get_settings
@@ -28,6 +29,8 @@ log = logging.getLogger(__name__)
 # calls this thirty times. Keyed by model name so switching models in one
 # process -- a sweep -- does not silently reuse the previous one.
 _MODELS: dict[str, Any] = {}
+# One load at a time: concurrent cold requests each loaded an ~80MB model.
+_LOAD_LOCK = threading.Lock()
 
 
 def get_reranker(settings: Settings | None = None):
@@ -42,7 +45,16 @@ def get_reranker(settings: Settings | None = None):
 
     if name in _MODELS:
         return _MODELS[name]
+    with _LOAD_LOCK:
+        if name not in _MODELS:
+            model = _load(name)
+            if model is None:
+                return None
+            _MODELS[name] = model
+        return _MODELS[name]
 
+
+def _load(name: str):
     try:
         from sentence_transformers import CrossEncoder
     except ImportError:
@@ -59,7 +71,6 @@ def get_reranker(settings: Settings | None = None):
         return None
 
     log.info("reranker loaded: %s", name)
-    _MODELS[name] = model
     return model
 
 

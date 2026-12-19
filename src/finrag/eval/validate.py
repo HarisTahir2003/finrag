@@ -306,11 +306,10 @@ def validate_against_corpus(store=None, settings: Settings | None = None) -> Val
 def validate_all(store=None, settings: Settings | None = None) -> ValidationReport:
     """Both tiers, running only the corpus one when there is a corpus.
 
-    An absent index does not raise: ``open_store`` happily returns an empty
-    collection, so the corpus tier would report every case as "not in the
-    index" and fail the build for the opposite of the intended reason. CI never
-    downloads filings, which makes this the normal path there rather than an
-    edge case.
+    An absent or empty index skips the corpus tier rather than failing it:
+    otherwise every case would be reported as "not in the index" and fail the
+    build for the opposite of the intended reason. CI never downloads filings,
+    which makes this the normal path there rather than an edge case.
     """
     settings = settings or get_settings()
     report = validate_structure(settings)
@@ -319,7 +318,7 @@ def validate_all(store=None, settings: Settings | None = None) -> ValidationRepo
         if store is None:
             from ..ingest.index import collection_size, open_store
 
-            if collection_size(settings) == 0:
+            if not settings.index_dir.is_dir() or collection_size(settings) == 0:
                 log.info(
                     "no indexed filings, so only the structural checks ran; "
                     "`finrag download && finrag index` enables the rest"

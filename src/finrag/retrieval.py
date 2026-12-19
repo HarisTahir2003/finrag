@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from collections import OrderedDict
 from dataclasses import dataclass
 
@@ -27,9 +28,19 @@ class Retrieved:
     documents: list[Document]
     ticker: str
     fiscal_year: int
+    # Set when the search itself failed. Kept apart from "nothing found":
+    # reporting a broken store as a missing filing told the agent, and then
+    # the reader, that data which exists did not.
+    error: str | None = None
 
     def as_context(self) -> str:
         """Render for an LLM prompt, one labelled block per chunk."""
+        if self.error and not self.documents:
+            return (
+                f"Retrieval failed for {self.ticker} FY{self.fiscal_year} because of a system "
+                "error, not because the filing is missing. Tell the user the search is "
+                "temporarily unavailable; do not answer from memory."
+            )
         if not self.documents:
             return f"No indexed filing found for {self.ticker} FY{self.fiscal_year}."
         parts = [f"--- {self.ticker} FY{self.fiscal_year} ---"]
@@ -100,9 +111,19 @@ def reciprocal_rank_fusion(result_sets: list[list[Document]], k: int = 60) -> li
 # cache. A test can clear the cache explicitly.
 _BM25_CACHE_MAX = 6
 _BM25_CACHE: OrderedDict[tuple[str, int], object] = OrderedDict()
+# The API and the UI search from many threads at once. Unlocked, one thread
+# could evict a key between another's get() and move_to_end() -- a KeyError
+# nothing caught -- and two cold misses built the same index twice. Held across
+# the build on purpose: a second build of one filing is wasted memory.
+_BM25_LOCK = threading.Lock()
 
 
 def _bm25_for_filing(ticker: str, fiscal_year: int, store):
+    with _BM25_LOCK:
+        return _bm25_for_filing_locked(ticker, fiscal_year, store)
+
+
+def _bm25_for_filing_locked(ticker: str, fiscal_year: int, store):
     """A lexical index over one filing's chunks, or None if unavailable.
 
     The candidate pool is one company-year, not the whole corpus: every query
@@ -173,8 +194,9 @@ def _lexical_candidates(query: str, ticker: str, fiscal_year: int, store, k: int
     if retriever is None:
         return []
     try:
-        retriever.k = k
-        return retriever.invoke(query)
+        # A per-call copy, not `retriever.k = k`: the cached retriever is
+        # shared, and /search lets each request choose its own k.
+        return retriever.model_copy(update={"k": k}).invoke(query)
     except Exception as exc:  # noqa: BLE001 - degrade to vector-only
         log.warning("lexical retrieval failed for %s FY%s: %s", ticker, fiscal_year, exc)
         return []
@@ -229,12 +251,18 @@ def search_filing(
     False so it measures ranking rather than configuration.
     """
     settings = settings or get_settings()
+    ticker, fiscal_year = ticker.upper(), int(fiscal_year)
+    error = None
     if store is None:
         from .ingest.index import open_store
 
-        store = open_store(settings)
+        try:
+            store = open_store(settings)
+        except Exception as exc:  # noqa: BLE001 - surfaced to the agent as text, not raised
+            log.error("could not open the index: %s", exc)
+            return Retrieved([], ticker, fiscal_year, error=str(exc))
 
-    where = {"$and": [{"ticker": ticker.upper()}, {"year": int(fiscal_year)}]}
+    where = {"$and": [{"ticker": ticker}, {"year": fiscal_year}]}
     k = settings.retrieval_k
     # Reranking can only promote what retrieval surfaced, so it needs a wider
     # pool than the caller ultimately wants. Without this the reranker would be
@@ -245,7 +273,7 @@ def search_filing(
         docs = store.similarity_search(search_text, k=fetch, filter=where)
     except Exception as exc:  # noqa: BLE001 - surfaced to the agent as text, not raised
         log.error("retrieval failed for %s FY%s: %s", ticker, fiscal_year, exc)
-        docs = []
+        docs, error = [], str(exc)
 
     if settings.retrieval_mode == "hybrid":
         # The lexical side always sees the raw question. Expansion is a
@@ -263,4 +291,4 @@ def search_filing(
         docs = docs[:k]
     if apply_context_budget:
         docs = trim_to_token_budget(docs, settings.max_context_tokens)
-    return Retrieved(documents=docs, ticker=ticker.upper(), fiscal_year=int(fiscal_year))
+    return Retrieved(documents=docs, ticker=ticker, fiscal_year=fiscal_year, error=error)

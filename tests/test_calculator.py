@@ -99,6 +99,28 @@ def test_lists_still_work_where_they_belong():
     assert calculate("min(1, 2, 3)") == 1
 
 
+def test_separators_are_stripped_only_where_they_cannot_be_arguments():
+    assert calculate("(143,566 - 6,331) / 145,308") == pytest.approx(0.9444352, rel=1e-4)
+    assert calculate("1,234,567.5 * 2") == 2469135
+    assert calculate("round((143,566 - 6,331) / 145308, 3)") == 0.944
+    assert calculate("sum([123, 456])") == 579
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "sum([123,456])",
+        "min(1,500, 2)",
+        "pow(10,100)",
+        "round(137,235 / 145,308, 3)",
+    ],
+)
+def test_an_ambiguous_comma_is_refused_not_guessed(expression):
+    """These once returned 123456, 2 and an error: two silently wrong answers."""
+    with pytest.raises(CalculatorError, match="ambiguous comma"):
+        calculate(expression)
+
+
 def test_rejects_oversized_input():
     with pytest.raises(CalculatorError, match="characters"):
         calculate("1+" * 400 + "1")

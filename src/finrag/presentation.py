@@ -17,7 +17,7 @@ import logging
 import re
 
 # Fixed by Retrieved.as_context(): a filing header, then numbered chunk blocks.
-_FILING_HEADER = re.compile(r"^---\s*([A-Z.]+)\s+FY(\d{4})\s*---", re.MULTILINE)
+_FILING_HEADER = re.compile(r"^---\s*([A-Z0-9.\-]+)\s+FY(\d{4})\s*---", re.MULTILINE)
 _CHUNK_BREAK = re.compile(r"\n\[chunk \d+\]\n")
 
 

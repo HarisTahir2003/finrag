@@ -169,6 +169,20 @@ def test_base_url_override_wins(monkeypatch):
     assert "localhost:8000" in str(get_chat_model(get_settings()).openai_api_base)
 
 
+@pytest.mark.parametrize("server_key", ["server-key", None])
+def test_a_supplied_key_wins_on_an_openai_compatible_backend(monkeypatch, server_key):
+    """It used to raise TypeError (api_key passed twice), or RuntimeError with no server key."""
+    pytest.importorskip("langchain_openai")
+    monkeypatch.setenv("FINRAG_LLM_BACKEND", "openrouter")
+    monkeypatch.delenv("FINRAG_LLM_API_KEY", raising=False)
+    if server_key:
+        monkeypatch.setenv("OPENROUTER_API_KEY", server_key)
+    else:
+        monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    llm = get_chat_model(get_settings(), api_key="visitor-key")
+    assert llm.openai_api_key.get_secret_value() == "visitor-key"
+
+
 def test_generic_key_variable_is_a_fallback(monkeypatch):
     pytest.importorskip("langchain_openai")
     monkeypatch.setenv("FINRAG_LLM_BACKEND", "together")
@@ -231,6 +245,23 @@ def test_a_daily_quota_is_not_a_transient_rate_limit():
 
     assert classify_provider_error(daily) == "quota"
     assert classify_provider_error(minute) == "rate_limit"
+
+
+def test_a_gemini_per_minute_quota_is_a_rate_limit_not_a_spent_day():
+    """Vertex words its per-minute 429 as "Quota exceeded", which used to read as daily."""
+    from finrag.llm import classify_provider_error
+
+    minute = _ProviderError(
+        429,
+        "429 Quota exceeded for aiplatform.googleapis.com/generate_content_requests_per_minute"
+        "_per_project_per_base_model with base model: gemini-2.5-flash. per minute",
+    )
+    daily = _ProviderError(
+        429, "Quota exceeded for metric: generate_content_free_tier_requests, limit: per_day"
+    )
+
+    assert classify_provider_error(minute) == "rate_limit"
+    assert classify_provider_error(daily) == "quota"
 
 
 def test_a_rejected_key_and_a_missing_key_are_told_apart():
@@ -389,3 +420,32 @@ def test_the_groq_client_gets_a_real_read_timeout():
         assert read == 45, f"httpx read timeout is {read!r}, not the configured 45"
     finally:
         monkey.undo()
+
+
+@pytest.mark.parametrize(
+    ("backend", "module", "cls", "key", "read"),
+    [
+        ("anthropic", "langchain_anthropic", "ChatAnthropic", "timeout", lambda v: v),
+        ("google", "langchain_google_genai", "ChatGoogleGenerativeAI", "request_timeout", None),
+        ("vertex", "langchain_google_vertexai", "ChatVertexAI", "timeout", None),
+        ("ollama", "langchain_ollama", "ChatOllama", "client_kwargs", lambda v: v["timeout"]),
+    ],
+)
+def test_every_backend_gets_a_read_timeout(monkeypatch, backend, module, cls, key, read):
+    """Only Groq and the OpenAI-compatible presets had one; a hung call hung the run."""
+    import sys
+    import types
+
+    from finrag.config import Settings
+    from finrag.llm import get_chat_model
+
+    captured = {}
+
+    class Fake:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setitem(sys.modules, module, types.SimpleNamespace(**{cls: Fake}))
+    settings = Settings(llm_backend=backend, request_timeout_seconds=45, gcp_project="p")
+    get_chat_model(settings)
+    assert (read or (lambda v: v))(captured[key]) == 45

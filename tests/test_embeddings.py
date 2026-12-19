@@ -81,3 +81,33 @@ def test_a_missing_provider_names_the_extra_to_install(monkeypatch):
     monkeypatch.setitem(sys.modules, "langchain_huggingface", None)
     with pytest.raises(ImportError, match=r"finrag\[local\]"):
         emb.get_embeddings(Settings(embedding_backend="local"))
+
+
+def test_concurrent_cold_requests_load_the_model_once(monkeypatch):
+    """Unlocked, every thread that missed the cache loaded its own copy."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    constructed: list[str] = []
+    start = threading.Barrier(8)
+
+    class Slow:
+        def __init__(self, **kwargs):
+            time.sleep(0.05)  # wide enough for every thread to miss the cache
+            constructed.append(kwargs["model_name"])
+
+    monkeypatch.setitem(
+        sys.modules, "langchain_huggingface", types.SimpleNamespace(HuggingFaceEmbeddings=Slow)
+    )
+    settings = Settings(embedding_backend="local", local_embedding_model="tiny")
+
+    def load(_):
+        start.wait()
+        return emb.get_embeddings(settings)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        models = list(pool.map(load, range(8)))
+
+    assert constructed == ["tiny"]
+    assert all(m is models[0] for m in models)

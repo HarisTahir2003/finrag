@@ -21,12 +21,44 @@ from typing import Any
 
 MAX_EXPRESSION_LENGTH = 500
 
-# 143,566 -> 143566, while leaving argument separators like round(x, 2) alone.
-_THOUSANDS_SEPARATOR = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
+# Exactly three digits after a comma: the shape of a thousands separator.
+_THREE_DIGITS = re.compile(r"\d{3}(?!\d)")
 
 
 class CalculatorError(ValueError):
     """Raised when an expression is rejected or cannot be evaluated."""
+
+
+def _strip_thousands_separators(text: str) -> str:
+    """143,566 -> 143566, but only where a comma cannot be an argument separator.
+
+    Outside any call or list, `143,566 / 145,308` can only mean two numbers
+    with separators. Inside one it is ambiguous: `sum([123,456])` is two
+    arguments, and stripping it there returned 123456 -- a wrong answer with
+    no error, from the tool that exists to make arithmetic trustworthy. So
+    inside a call or list the comma is refused, never guessed, and the error
+    tells the model how to write the number instead.
+    """
+    out: list[str] = []
+    # One entry per open bracket: True for a call or list, False for grouping.
+    brackets: list[bool] = []
+    for i, ch in enumerate(text):
+        if ch in "([":
+            before = text[:i].rstrip()
+            is_call = bool(before) and (before[-1].isalnum() or before[-1] == "_")
+            brackets.append(ch == "[" or is_call)
+        elif ch in ")]" and brackets:
+            brackets.pop()
+        elif ch == "," and i and text[i - 1].isdigit() and _THREE_DIGITS.match(text, i + 1):
+            if brackets and brackets[-1]:
+                raise CalculatorError(
+                    f"ambiguous comma in '{text[max(0, i - 6) : i + 4]}': inside a function "
+                    "call or list, write numbers without thousands separators and put a "
+                    "space after each argument comma"
+                )
+            continue
+        out.append(ch)
+    return "".join(out)
 
 
 _BIN_OPS = {
@@ -198,9 +230,7 @@ def calculate(expression: str) -> float | int | bool:
     cleaned = expression.strip().strip("`").strip()
     if cleaned.lower().startswith("python"):
         cleaned = cleaned[len("python") :].strip()
-    # Strip thousands separators only: a comma between a digit and exactly three
-    # more digits. Removing every comma would turn max(1, 2, 3) into max(1 2 3).
-    cleaned = _THOUSANDS_SEPARATOR.sub("", cleaned)
+    cleaned = _strip_thousands_separators(cleaned)
 
     try:
         tree = ast.parse(cleaned, mode="eval")

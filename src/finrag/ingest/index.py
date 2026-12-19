@@ -39,12 +39,23 @@ def chunk_id(meta: FilingMetadata, position: int, content: str) -> str:
     return f"{meta.ticker}:{meta.fiscal_year}:{position:05d}:{digest}"
 
 
-def open_store(settings: Settings | None = None):
-    """Open (or create) the persistent Chroma collection."""
+def open_store(settings: Settings | None = None, create: bool = False):
+    """Open the persistent Chroma collection; only ``create=True`` may make one.
+
+    Reading must never create. Chroma writes chroma.sqlite3 the moment it is
+    opened, and bootstrap.ensure_index skips unpacking into a non-empty
+    directory -- so a `finrag status` run before first boot used to leave an
+    empty index that the shipped archive was then never unpacked over.
+    """
     from langchain_chroma import Chroma
 
     settings = settings or get_settings()
-    settings.index_dir.mkdir(parents=True, exist_ok=True)
+    if create:
+        settings.index_dir.mkdir(parents=True, exist_ok=True)
+    elif not settings.index_dir.is_dir():
+        raise FileNotFoundError(
+            f"no index at {settings.index_dir} -- run `finrag download` and `finrag index`"
+        )
     return Chroma(
         collection_name=settings.collection_name,
         embedding_function=get_embeddings(settings),
@@ -113,7 +124,7 @@ def index_filings(
         )
         return {"filings": 0, "chunks": 0}
 
-    store = open_store(settings)
+    store = open_store(settings, create=True)
     total_chunks = 0
     indexed = 0
 

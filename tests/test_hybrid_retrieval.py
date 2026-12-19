@@ -192,3 +192,30 @@ def test_bm25_cache_is_bounded_and_evicts_least_recently_used():
     survivors = {year for _, year in retrieval._BM25_CACHE}
     assert (2000 + limit + 2) in survivors, "the most recent filing must be retained"
     assert 2000 not in survivors, "the least recently used filing must be evicted"
+
+
+def test_concurrent_lexical_searches_neither_crash_nor_share_k():
+    """Unlocked, eviction between get() and move_to_end() raised a KeyError, and
+    `retriever.k = k` on the shared cached retriever leaked one caller's k into
+    another's search."""
+    pytest.importorskip("rank_bm25")
+    from concurrent.futures import ThreadPoolExecutor
+
+    import finrag.retrieval as retrieval
+
+    retrieval._BM25_CACHE.clear()
+    years = range(2000, 2000 + retrieval._BM25_CACHE_MAX * 3)
+    stores = {
+        y: FakeStore(vector_hits=[], all_chunks=[_doc(f"{y}-{i}", f"chunk {i}") for i in range(5)])
+        for y in years
+    }
+
+    def search(n):
+        year, k = years[n % len(years)], 1 + n % 4
+        return k, retrieval._lexical_candidates("chunk", "AAPL", year, stores[year], k)
+
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        results = list(pool.map(search, range(400)))
+
+    assert all(len(found) == k for k, found in results)
+    assert all(r.k == 4 for r in retrieval._BM25_CACHE.values()), "the cached k was mutated"

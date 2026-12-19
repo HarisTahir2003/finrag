@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from finrag.config import get_settings
+import pytest
+
+from finrag.config import Settings, get_settings
 
 
 def test_defaults_need_no_environment(monkeypatch):
@@ -76,3 +78,27 @@ def test_the_executor_is_wired_with_both_bounds():
     kwargs = {k.arg for k in executors[0].keywords}
     assert "max_iterations" in kwargs
     assert "max_execution_time" in kwargs, "the in-loop timeout must be set"
+
+
+@pytest.mark.parametrize(
+    ("variable", "field", "raw", "expected"),
+    [
+        ("FINRAG_LLM_CACHE", "llm_cache", "false", False),  # used to stay on
+        ("FINRAG_RERANK", "rerank", "off", False),  # used to stay on
+        ("FINRAG_RERANK", "rerank", "False", False),  # TOML false via st.secrets
+        ("FINRAG_QUERY_EXPANSION", "query_expansion", "on", True),
+    ],
+)
+def test_every_switch_parses_the_same_way(monkeypatch, variable, field, raw, expected):
+    monkeypatch.setenv(variable, raw)
+    assert getattr(Settings(), field) is expected
+
+
+@pytest.mark.parametrize(
+    ("variable", "raw"),
+    [("FINRAG_RETRIEVAL_K", "twenty"), ("FINRAG_RERANK", "maybe")],
+)
+def test_a_bad_value_names_its_variable(monkeypatch, variable, raw):
+    monkeypatch.setenv(variable, raw)
+    with pytest.raises(ValueError, match=variable):
+        Settings()

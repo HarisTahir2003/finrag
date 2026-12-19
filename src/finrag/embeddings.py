@@ -13,6 +13,7 @@ impossible by construction.
 from __future__ import annotations
 
 import logging
+import threading
 from typing import Any
 
 from .config import Settings, get_settings
@@ -30,6 +31,9 @@ log = logging.getLogger(__name__)
 # Sharing one instance is safe because inference holds no per-call state: the
 # object is only ever asked to encode, exactly as the cross-encoder is.
 _MODELS: dict[tuple[str, str], Any] = {}
+# Concurrent first requests each loaded their own copy -- two ~90MB models at
+# once on a cold start, on a host whose memory ceiling is the binding limit.
+_LOAD_LOCK = threading.Lock()
 
 
 def get_embeddings(settings: Settings | None = None) -> Any:
@@ -46,7 +50,13 @@ def get_embeddings(settings: Settings | None = None) -> Any:
     key = (backend, name)
     if key in _MODELS:
         return _MODELS[key]
+    with _LOAD_LOCK:
+        if key not in _MODELS:
+            _MODELS[key] = _load(backend, name)
+        return _MODELS[key]
 
+
+def _load(backend: str, name: str) -> Any:
     if backend == "local":
         try:
             from langchain_huggingface import HuggingFaceEmbeddings
@@ -68,5 +78,4 @@ def get_embeddings(settings: Settings | None = None) -> Any:
         model = GoogleGenerativeAIEmbeddings(model=name)
 
     log.debug("embeddings loaded: %s/%s", backend, name)
-    _MODELS[key] = model
     return model

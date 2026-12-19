@@ -258,3 +258,43 @@ def test_concurrent_unpacks_do_not_race(tmp_path):
     assert (settings.index_dir / "segment" / "data_level0.bin").exists()
     leftover = [p.name for p in tmp_path.iterdir() if ".unpacking" in p.name]
     assert not leftover, f"staging directories survived: {leftover}"
+
+
+def test_reading_before_first_boot_does_not_block_the_unpack(tmp_path):
+    """`finrag status` before the app's first boot used to create an empty index.
+
+    open_store() made the directory and Chroma wrote chroma.sqlite3 into it, so
+    ensure_index() then saw a non-empty directory and never unpacked the
+    shipped archive -- leaving an empty index for good.
+    """
+    from finrag.ingest.index import collection_size, open_store
+
+    settings = _settings(tmp_path)
+    _make_archive(tmp_path, {"chroma.sqlite3": "pretend-database"})
+
+    with pytest.raises(FileNotFoundError, match="no index"):
+        open_store(settings)
+    with pytest.raises(FileNotFoundError):
+        collection_size(settings)
+    assert not settings.index_dir.exists(), "a read must never create the index"
+
+    assert ensure_index(settings) is True
+
+
+def test_the_api_unpacks_the_shipped_index_before_opening_it(tmp_path, monkeypatch):
+    pytest.importorskip("fastapi")
+    import finrag.ingest.index
+    from finrag import api
+
+    settings = _settings(tmp_path)
+    _make_archive(tmp_path, {"chroma.sqlite3": "pretend-database"})
+    opened = []
+    monkeypatch.setattr(api, "get_settings", lambda: settings)
+    monkeypatch.setattr(
+        finrag.ingest.index, "open_store", lambda s: opened.append(s.index_dir.exists()) or None
+    )
+    monkeypatch.setattr("finrag.agent.build_agent", lambda **kw: None)
+
+    api._load()
+
+    assert opened == [True], "the archive must be unpacked before the store is opened"
