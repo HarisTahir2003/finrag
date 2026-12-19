@@ -4,8 +4,8 @@ Vertex bills the project's promotional credits, and once those run out or
 expire it bills the card. So every Vertex chat model carries a callback that
 refuses a call once its scope has reached its cap, and adds each call's price
 to a ledger afterwards. The scopes are separate so one cannot eat the other:
-``evals`` (FINRAG_EVAL_CAP_USD, $5), and the public demo's, which arrives with
-the API router.
+``evals`` (FINRAG_EVAL_CAP_USD, $5) and ``demo`` (FINRAG_DEMO_CAP_USD, $10),
+which the API answers past by switching to its fallback backend.
 
 The ledger lives in Firestore, so every process -- a laptop running evals, a
 Cloud Run instance serving the demo -- adds to the same total with an atomic
@@ -143,18 +143,20 @@ class SpendTracker(BaseCallbackHandler):
                 ledger.add(self.scope, cost_usd(usage, self.model) if usage else UNKNOWN_CALL_USD)
 
 
-def callbacks_for(model: str, settings: Settings) -> list[SpendTracker]:
+def callbacks_for(
+    model: str, settings: Settings, scope: str = "evals", cap: float | None = None
+) -> list[SpendTracker]:
     """The callback every Vertex chat model is built with.
 
-    Everything is charged to ``evals`` until the API router gives the demo its
-    own scope -- so no Vertex call is ever untracked.
+    Charged to ``evals`` unless the caller names another scope -- the API passes
+    ``demo`` and its own cap -- so no Vertex call is ever untracked.
     """
     if model not in PRICES:
         raise RuntimeError(
             f"no price for Vertex model {model!r}, so its spend could not be capped; "
             "add it to finrag.spend.PRICES"
         )
-    return [SpendTracker(model, settings, "evals", settings.eval_cap_usd)]
+    return [SpendTracker(model, settings, scope, settings.eval_cap_usd if cap is None else cap)]
 
 
 def spent(settings: Settings, scope: str = "evals") -> float:

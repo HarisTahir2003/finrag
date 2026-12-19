@@ -120,7 +120,8 @@ model carries a callback that prices the response from its usage metadata — th
 output, and Vertex reports them outside `output_tokens` — and adds it to a ledger in Firestore, so
 a laptop running evals and a deployed API add to one total. Before each call it refuses once the
 scope has spent its cap: `FINRAG_EVAL_CAP_USD` (default $5) for evaluations, which stop rather than
-continue on a different model. Cache hits are free and skipped; a response without usage metadata
+continue on a different model, and `FINRAG_DEMO_CAP_USD` (default $10) for the public API, which
+switches to its fallback instead. Cache hits are free and skipped; a response without usage metadata
 is charged a flat cent, so a gap overcounts rather than vanishes. The ledger needs
 `pip install 'finrag[vertex]'` and the project's Firestore database; prices are
 `finrag.spend.PRICES`, and a model without one is refused.
@@ -208,6 +209,30 @@ interface over the agent:
 ```bash
 streamlit run app.py
 ```
+
+### The HTTP API
+
+`finrag serve` (or `uvicorn finrag.api:app`) runs the service the public demo uses. `/search` is
+retrieval only: no LLM, free. `/ask` answers with its sources and calculations, `/ask/stream` sends
+the same run as server-sent events, and `/meta` tells a client what is indexed, what to suggest,
+and which model will answer. `/docs` has the schemas.
+
+It is built to be left open to the internet:
+
+- **Two models, one answer.** Questions go to the configured backend (Vertex on promotional credit)
+  and move to the first `FINRAG_LLM_FALLBACKS` backend (Groq's free tier) when Vertex is within a
+  question of `FINRAG_DEMO_CAP_USD`, past `FINRAG_VERTEX_UNTIL`, or failing. A failure mid-answer
+  restarts the question on the fallback. Every answer names its model and says whether it was the
+  fallback. An unreadable spend ledger counts as spent.
+- **A person, within limits.** With `TURNSTILE_SECRET_KEY` set, asking needs a Cloudflare Turnstile
+  token. Each visitor gets `FINRAG_QUESTIONS_PER_SESSION` questions per window and the service
+  `FINRAG_QUESTIONS_PER_DAY`; a refused question charges neither. The visitor is the address
+  `FINRAG_TRUSTED_PROXY_HOPS` entries from the right of `X-Forwarded-For`, never the leftmost,
+  which the client writes itself.
+- **Bounded inputs.** Questions are capped at 1,000 characters, history at six turns, `/search` at
+  k=20 and `FINRAG_SEARCHES_PER_MINUTE` per visitor.
+- **Errors for people.** A client is told what happened in a sentence; the provider's own error
+  goes to the log. Browsers may call in only from `FINRAG_CORS_ORIGINS`.
 
 ### Evaluation
 

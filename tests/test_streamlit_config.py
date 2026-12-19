@@ -75,3 +75,12 @@ def test_streamlit_actually_honours_the_file():
     st_config.get_config_options()
     assert st_config.get_option("server.fileWatcherType") == "none"
     assert str(CONFIG) in str(st_config.get_where_defined("server.fileWatcherType"))
+
+
+def test_compose_publishes_on_loopback_only():
+    """A bare "8000:8000" exposes the unauthenticated API to the whole network."""
+    import yaml
+
+    services = yaml.safe_load((ROOT / "compose.yaml").read_text())["services"]
+    ports = [p for service in services.values() for p in service.get("ports", [])]
+    assert ports and all(str(p).startswith("127.0.0.1:") for p in ports)

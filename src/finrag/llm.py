@@ -261,6 +261,8 @@ def get_chat_model(settings: Settings | None = None, **overrides: Any) -> Any:
         params.setdefault("project", settings.gcp_project)
         params.setdefault("location", settings.gcp_location)
         params.setdefault("timeout", settings.request_timeout_seconds)
+        if settings.thinking_budget is not None:
+            params.setdefault("thinking_budget", settings.thinking_budget)
         params.pop("max_tokens", None)
         # Every Vertex call is priced and capped: it spends promotional credit.
         from .spend import callbacks_for

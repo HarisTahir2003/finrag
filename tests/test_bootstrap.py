@@ -299,7 +299,9 @@ def test_the_api_unpacks_the_shipped_index_before_opening_it(tmp_path, monkeypat
     opened = []
     monkeypatch.setattr(api, "get_settings", lambda: settings)
     monkeypatch.setattr(
-        finrag.ingest.index, "open_store", lambda s: opened.append(s.index_dir.exists()) or None
+        finrag.ingest.index,
+        "open_store",
+        lambda s: opened.append(s.index_dir.exists()) or object(),
     )
     monkeypatch.setattr("finrag.agent.build_agent", lambda **kw: None)
 

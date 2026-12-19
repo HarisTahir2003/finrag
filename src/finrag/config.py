@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 DEFAULT_TICKERS = ("AAPL", "MSFT", "GOOGL", "AMZN", "TSLA", "META", "NVDA", "NFLX", "JPM", "V")
@@ -34,6 +35,20 @@ def _env_float(name: str, default: float) -> float:
         return float(raw)
     except ValueError:
         raise ValueError(f"{name}={raw!r} is not a number") from None
+
+
+def _env_date(name: str) -> date | None:
+    raw = _env(name, "")
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        raise ValueError(f"{name}={raw!r} is not a YYYY-MM-DD date") from None
+
+
+def _env_optional_int(name: str) -> int | None:
+    return _env_int(name, 0) if _env(name, "") else None
 
 
 _TRUE = ("1", "true", "yes", "on")
@@ -223,6 +238,39 @@ class Settings:
     # Lifetime ceiling, in USD of credit, on Vertex spend by evaluations (see
     # finrag.spend). Kept apart from the demo's ceiling so one cannot eat the other.
     eval_cap_usd: float = field(default_factory=lambda: _env_float("FINRAG_EVAL_CAP_USD", 5.0))
+    # The public demo's ceiling. At it, the API answers on its fallback backend
+    # (FINRAG_LLM_FALLBACKS) instead of Vertex, rather than refusing.
+    demo_cap_usd: float = field(default_factory=lambda: _env_float("FINRAG_DEMO_CAP_USD", 10.0))
+    # Last day Vertex may be used: after it the promotional credits no longer
+    # cover the caps and Vertex would bill the card, so the API treats it like
+    # a reached cap. Blank means no end date.
+    vertex_until: date | None = field(default_factory=lambda: _env_date("FINRAG_VERTEX_UNTIL"))
+    # Gemini's thinking-token allowance per call; blank keeps the model's own
+    # default. Thinking bills as output, so 0 is cheaper -- but evals record this
+    # setting, and a demo configured differently from what was measured is the
+    # very gap the README's numbers exist to close.
+    thinking_budget: int | None = field(
+        default_factory=lambda: _env_optional_int("FINRAG_THINKING_BUDGET")
+    )
+
+    # --- the public API ----------------------------------------------------
+    # Cloudflare Turnstile secret. When set, /ask and /ask/stream need a token
+    # from the widget; blank (local development) skips the check.
+    turnstile_secret: str = field(default_factory=lambda: _env("TURNSTILE_SECRET_KEY", ""))
+    # Origins a browser may call the API from, comma-separated.
+    cors_origins: str = field(
+        default_factory=lambda: _env("FINRAG_CORS_ORIGINS", "http://localhost:3000")
+    )
+    # Proxies in front of the API that append to X-Forwarded-For. The client IP
+    # is read that many entries from the right, never from the left, which the
+    # client writes itself. 0 (no proxy) uses the socket's peer address.
+    trusted_proxy_hops: int = field(
+        default_factory=lambda: _env_int("FINRAG_TRUSTED_PROXY_HOPS", 0)
+    )
+    # /search runs no LLM, but each call still costs a rerank's CPU.
+    searches_per_minute: int = field(
+        default_factory=lambda: _env_int("FINRAG_SEARCHES_PER_MINUTE", 30)
+    )
 
     # Local models via Ollama.
     ollama_base_url: str = field(

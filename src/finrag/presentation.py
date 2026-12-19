@@ -59,7 +59,11 @@ def describe_action(tool: str, tool_input) -> str:
     """
     if tool == "search_10k_reports":
         args = tool_input if isinstance(tool_input, dict) else {}
-        target = f"{args.get('ticker', '?')} FY{args.get('fiscal_year', '?')}"
+        year = args.get("fiscal_year", "?")
+        # Gemini sends whole numbers as floats; "FY2023.0" is not a fiscal year.
+        if isinstance(year, float) and year.is_integer():
+            year = int(year)
+        target = f"{args.get('ticker', '?')} FY{year}"
         return f"Searching {target} for *{args.get('query', '')}*"
     if tool == "calculator":
         return f"Calculating `{calculator_expression(tool_input)}`"
@@ -120,8 +124,11 @@ def escape_dollars(text: str) -> str:
     )
 
 
-def failure_message(exc: BaseException, backend: str) -> str:
+def failure_message(exc: BaseException, backend: str, own_key: bool = True) -> str:
     """What to show a reader when a question fails.
+
+    ``own_key=False`` is for surfaces with no way to supply a key -- the HTTP
+    API -- where advice to paste one in "the sidebar" would point at nothing.
 
     A provider error rendered raw -- "Error code: 429 - {'error': {'message':
     'Rate limit reached for model ...'}}" -- tells a reader nothing they can act
@@ -136,9 +143,11 @@ def failure_message(exc: BaseException, backend: str) -> str:
     name = backend.title()
 
     if kind == "quota":
+        reset = f"**The daily {name} quota for this demo is used up.** It resets every 24 hours."
+        if not own_key:
+            return reset
         return (
-            f"**The daily {name} quota for this demo is used up.** It resets "
-            "every 24 hours. To keep going now, put your own free "
+            f"{reset} To keep going now, put your own free "
             f"{name} API key in the sidebar — it is held for your session only, "
             "is never written to disk, and is not shared with anyone else using "
             "this page."
@@ -148,8 +157,12 @@ def failure_message(exc: BaseException, backend: str) -> str:
             "**That question needed more context than the free tier allows in one "
             f"request.** {name}'s free tier caps a single request, and comparing two "
             "companies sends both filings at once. Ask about one company at a time -- "
-            '"What was Amazon\'s net income in 2023?", then the same for Apple -- or '
-            "put your own key in the sidebar if yours has a higher limit."
+            '"What was Amazon\'s net income in 2023?", then the same for Apple'
+            + (
+                " -- or put your own key in the sidebar if yours has a higher limit."
+                if own_key
+                else "."
+            )
         )
     if kind == "rate_limit":
         return (
@@ -158,6 +171,9 @@ def failure_message(exc: BaseException, backend: str) -> str:
             "company rather than comparing two also helps, since a comparison "
             "sends several filings' worth of context at once."
         )
+    if kind in ("auth", "missing_key") and not own_key:
+        log.error("the server's %s key was refused: %s", backend, exc)
+        return "**This demo's model provider refused its key.** The server log has the details."
     if kind in ("auth", "missing_key"):
         return (
             f"**That {name} API key was rejected.** Check it in the sidebar. "
@@ -184,22 +200,44 @@ def failure_message(exc: BaseException, backend: str) -> str:
     )
 
 
-def limit_message(decision, settings) -> str:
+def limit_message(decision, settings, own_key: bool = True) -> str:
     """What to tell someone whose question was refused before it ran.
 
     Refusing without a way forward reads as a broken app, so both branches name
-    one: the visitor's own key is always the escape hatch, and it is free.
+    one where there is one: the visitor's own key is the escape hatch, and it is
+    free. The API has no key box (``own_key=False``), so it says when to return.
     """
-    own_key = "Put your own free API key in the sidebar to keep going -- it is used only for your session."
+    own_key = (
+        "Put your own free API key in the sidebar to keep going -- it is used only for your session."
+        if own_key
+        else ""
+    )
 
     if decision.scope == "session":
         return (
             f"**You have asked {decision.limit} questions in the last hour, which is this "
             f"demo's limit per visitor.** It resets in about {decision.retry_after_human}. "
             f"{own_key}"
-        )
+        ).strip()
     return (
         "**This demo has used its daily budget of questions.** It runs on a free API tier "
         f"shared by everyone who visits, and resets in about {decision.retry_after_human}. "
         f"{own_key}"
-    )
+    ).strip()
+
+
+# A single comparison sends two filings in one request, ~8,600 tokens against
+# Groq's free 8,000/minute, so it fails every time there. A suggested question
+# that reliably fails is worse than one fewer suggestion.
+EXAMPLES = (
+    "What was Apple's total net sales in fiscal 2024?",
+    "What was Amazon's net income in 2023?",
+    "What is Microsoft's debt-to-equity ratio for 2023?",
+    "What cybersecurity risks does JP Morgan disclose in 2023?",
+)
+COMPARISON_EXAMPLE = "Compare Apple and Amazon's net income in 2023"
+
+
+def examples(multi_filing: bool) -> list[str]:
+    """Starter questions, offering a comparison only where the backend can answer it."""
+    return [*EXAMPLES[:2], COMPARISON_EXAMPLE, *EXAMPLES[2:]] if multi_filing else list(EXAMPLES)

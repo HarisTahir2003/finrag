@@ -20,3 +20,13 @@ def test_a_failed_search_is_not_reported_as_a_missing_filing():
 
     assert "system error" in failed and "No indexed filing" not in failed
     assert "No indexed filing found" in missing
+
+
+def test_a_float_year_is_shown_as_a_year():
+    """Gemini passes fiscal_year as 2023.0, which read as "FY2023.0" in the step log."""
+    from finrag.presentation import describe_action
+
+    text = describe_action(
+        "search_10k_reports", {"ticker": "TSLA", "fiscal_year": 2023.0, "query": "r"}
+    )
+    assert "FY2023 " in text

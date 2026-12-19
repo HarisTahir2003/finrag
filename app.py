@@ -49,6 +49,7 @@ from finrag.presentation import (  # noqa: E402
     calculator_expression,
     describe_action,
     escape_dollars,
+    examples,
     failure_message,
     limit_message,
     parse_passages,
@@ -391,16 +392,7 @@ def chat_history():
 # fails every time it is offered. A suggested question that reliably fails is
 # worse than one fewer suggestion -- the visitor reads it as the system being
 # broken, and on the evidence in front of them they are right.
-EXAMPLES = [
-    "What was Apple's total net sales in fiscal 2024?",
-    "What was Amazon's net income in 2023?",
-    "What is Microsoft's debt-to-equity ratio for 2023?",
-    "What cybersecurity risks does JP Morgan disclose in 2023?",
-]
-
-# Offered only where the context budget allows it -- Vertex has no such cap.
-if fits_multi_filing_question(settings):
-    EXAMPLES.insert(2, "Compare Apple and Amazon's net income in 2023")
+EXAMPLES = examples(fits_multi_filing_question(settings))
 
 # An empty chat with only a placeholder does not say what the thing can do.
 # These disappear once a conversation starts rather than sitting under it.

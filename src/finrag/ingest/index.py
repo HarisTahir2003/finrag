@@ -313,9 +313,9 @@ def index_filings(
     return {"filings": indexed, "chunks": total_chunks, "failed": len(failed)}
 
 
-def collection_size(settings: Settings | None = None) -> int:
+def collection_size(settings: Settings | None = None, store=None) -> int:
     """How many chunks are currently in the index."""
-    store = open_store(settings or get_settings())
+    store = open_store(settings or get_settings()) if store is None else store
     return store._collection.count()
 
 

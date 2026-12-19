@@ -99,33 +99,48 @@ class RateLimiter:
 
     def check(self, scope: str, key: str, limit: int, seconds: float) -> Decision:
         """Account for one request against ``scope``/``key``."""
-        if limit <= 0:
-            return Decision(allowed=True, scope=scope)
+        return self.allow((scope, key, limit, seconds))
 
+    def allow(self, *limits: tuple[str, str, int, float]) -> Decision:
+        """Account for one request against every (scope, key, limit, seconds), or none.
+
+        All or nothing. Taking the visitor's slot and then being refused by the
+        daily limit used to spend an allowance on a question that never ran;
+        now every scope is checked before any is charged. Allowed, the decision
+        describes the first scope; refused, the scope that refused.
+        """
         now = time.monotonic()
-        identity = f"{scope}:{key}"
         with self._lock:
-            # Every session mints a new key, so without pruning this dict grows
-            # one dead entry per visitor for the container's life. Reap the
-            # fully-elapsed windows while the lock is already held -- the work is
-            # bounded by how many happen to have expired, and each is ~150 bytes.
+            # Every visitor mints a key, so without pruning this dict grows one
+            # dead entry per visitor for the process's life. Reaping first also
+            # means every window left is current, so a count can be read as-is.
             self._reap(now)
-            window = self._windows.get(identity)
-            if window is None or window.seconds != seconds or window.limit != limit:
-                # Reconfigured between calls -- start the window again rather
-                # than reinterpreting a count taken under different rules.
-                window = Window(limit=limit, seconds=seconds)
-                self._windows[identity] = window
-            allowed, remaining = window.take(now)
-            used = window.used
-
-        return Decision(
-            allowed=allowed,
-            scope=scope,
-            retry_after=0.0 if allowed else remaining,
-            used=used,
-            limit=limit,
-        )
+            windows = []
+            for scope, key, limit, seconds in limits:
+                if limit <= 0:  # disabled, not blocking: see the class docstring
+                    continue
+                identity = f"{scope}:{key}"
+                window = self._windows.get(identity)
+                if window is None or window.seconds != seconds or window.limit != limit:
+                    # Reconfigured between calls -- start the window again rather
+                    # than reinterpreting a count taken under different rules.
+                    window = Window(limit=limit, seconds=seconds, started=now)
+                    self._windows[identity] = window
+                if window.used >= limit:
+                    return Decision(
+                        allowed=False,
+                        scope=scope,
+                        retry_after=seconds - (now - window.started),
+                        used=window.used,
+                        limit=limit,
+                    )
+                windows.append((scope, window))
+            for _, window in windows:
+                window.take(now)
+        if windows:
+            scope, window = windows[0]
+            return Decision(allowed=True, scope=scope, used=window.used, limit=window.limit)
+        return Decision(allowed=True, scope=limits[0][0] if limits else "")
 
     def _reap(self, now: float) -> None:
         """Drop windows whose period has fully elapsed. Caller holds the lock."""
@@ -162,17 +177,16 @@ def spend_check(settings, session_key: str, shared_key: bool = True) -> Decision
     if not shared_key:
         return Decision(allowed=True, scope="own-key")
 
-    session = limiter.check(
-        "session",
-        session_key,
-        settings.questions_per_session,
-        float(settings.session_window_seconds),
-    )
-    if not session.allowed:
-        return session
-
     # 86400s rather than "since midnight": the provider's own daily window
     # resets on its clock, not ours, and guessing the offset would produce a
     # limit that is wrong twice a day. A rolling day is never wrong by more
     # than the window.
-    return limiter.check("global", "all", settings.questions_per_day, 86_400.0)
+    return limiter.allow(
+        (
+            "session",
+            session_key,
+            settings.questions_per_session,
+            float(settings.session_window_seconds),
+        ),
+        ("global", "all", settings.questions_per_day, 86_400.0),
+    )

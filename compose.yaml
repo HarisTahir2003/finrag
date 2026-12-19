@@ -11,7 +11,9 @@ services:
     build: .
     image: finrag:latest
     ports:
-      - "${FINRAG_API_PORT:-8000}:8000"
+      # Loopback only. A bare "8000:8000" publishes on every interface, which
+      # puts an unauthenticated API in front of the local network.
+      - "127.0.0.1:${FINRAG_API_PORT:-8000}:8000"
     volumes:
       # Mounted read-write, though read-only would be nicer. SQLite creates
       # -wal and -shm beside the database even to read it, and Chroma opens it
@@ -40,7 +42,7 @@ services:
     build: .
     image: finrag:latest
     ports:
-      - "${FINRAG_UI_PORT:-8501}:8501"
+      - "127.0.0.1:${FINRAG_UI_PORT:-8501}:8501"
     volumes:
       - ./data:/app/data
     environment:

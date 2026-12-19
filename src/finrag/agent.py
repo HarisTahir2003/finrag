@@ -81,6 +81,37 @@ def answer_text(output) -> str:
     return str(output).strip()
 
 
+def stream_agent_run(agent, question: str, history=()):
+    """Run one question, yielding ``("step", ...)`` per tool call and one ``("answer", ...)``.
+
+    The single loop behind /ask and /ask/stream: two copies of it had already
+    drifted in what they recorded. A step is ``{"text", "tool"}`` as the call
+    starts; the answer is ``{"answer", "sources", "calculations"}``.
+    ``history`` is chat history in any form LangChain accepts, such as
+    ``[("human", question), ("ai", answer)]``.
+    """
+    from .presentation import describe_action, summarise_steps
+
+    answer, steps = "", []
+    for chunk in agent.stream({"input": question, "chat_history": list(history)}):
+        for action in chunk.get("actions", []):
+            yield (
+                "step",
+                {"text": describe_action(action.tool, action.tool_input), "tool": action.tool},
+            )
+        for step in chunk.get("steps", []):
+            steps.append(
+                {
+                    "tool": step.action.tool,
+                    "input": step.action.tool_input,
+                    "observation": str(step.observation),
+                }
+            )
+        if "output" in chunk:
+            answer = answer_text(chunk["output"])
+    yield "answer", {"answer": answer or "The agent returned nothing.", **summarise_steps(steps)}
+
+
 def build_tools(store=None, settings: Settings | None = None) -> list:
     """Retrieval and calculator tools, bound to one vector store."""
     from langchain_core.tools import StructuredTool

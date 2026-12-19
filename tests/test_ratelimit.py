@@ -186,3 +186,13 @@ def test_reaping_does_not_disturb_a_live_window():
     verdict = limiter.check("session", "steady", limit=5, seconds=60)
     assert verdict.used == 4, "the live window kept its running count"
     assert "session:transient" not in limiter._windows, "the expired one was reaped"
+
+
+def test_a_refused_question_charges_no_scope():
+    """The daily limit refusing used to have already taken the visitor's slot."""
+    limiter = RateLimiter()
+    assert limiter.allow(("visitor", "a", 2, 3600), ("global", "all", 1, 86400)).allowed
+    refused = limiter.allow(("visitor", "a", 2, 3600), ("global", "all", 1, 86400))
+    assert not refused.allowed and refused.scope == "global"
+    # The visitor still has the second of their two questions.
+    assert limiter.check("visitor", "a", 2, 3600).allowed
