@@ -14,14 +14,20 @@ from unittest.mock import patch
 import pytest
 
 from finrag.config import get_settings
+from finrag.eval.checkpoint import checkpoint_path
 from finrag.eval.compare import (
     AGENT_RANK_KEYS,
     BackendResult,
     ComparisonReport,
-    _checkpoint_for,
     compare_backends,
 )
 from finrag.eval.schema import AgentCase
+
+
+def _checkpoint_for(suite, backend, model, dataset="default", **params):
+    return checkpoint_path(
+        suite, {"llm_backend": backend, "resolved_model": model, "dataset": dataset, **params}
+    )
 
 
 def result(backend: str, **metrics) -> BackendResult:
@@ -35,12 +41,25 @@ def test_ranks_on_the_headline_metric():
     report = ComparisonReport(
         suite="agent",
         results=[
-            result("a", tool_path_accuracy=0.5),
-            result("b", tool_path_accuracy=0.9),
-            result("c", tool_path_accuracy=0.7),
+            result("a", answer_accuracy=0.5),
+            result("b", answer_accuracy=0.9),
+            result("c", answer_accuracy=0.7),
         ],
     )
     assert [r.backend for r in report.ranked()] == ["b", "c", "a"]
+
+
+def test_a_right_answer_outranks_a_perfect_tool_trace():
+    """Ranked on tool path alone, a backend that called both tools and returned
+    the wrong number came first."""
+    report = ComparisonReport(
+        suite="agent",
+        results=[
+            result("plausible", answer_accuracy=0.4, tool_path_accuracy=1.0),
+            result("right", answer_accuracy=0.9, tool_path_accuracy=0.8),
+        ],
+    )
+    assert report.winner().backend == "right"
 
 
 def test_tie_breaks_on_whether_an_answer_was_actually_given():
@@ -51,12 +70,14 @@ def test_tie_breaks_on_whether_an_answer_was_actually_given():
         results=[
             result(
                 "asks_back",
+                answer_accuracy=1.0,
                 tool_path_accuracy=1.0,
                 answered_with_figures=0.0,
                 clarification_requests=1.0,
             ),
             result(
                 "answers",
+                answer_accuracy=1.0,
                 tool_path_accuracy=1.0,
                 answered_with_figures=1.0,
                 clarification_requests=0.0,
@@ -72,6 +93,7 @@ def test_errors_break_a_full_tie():
         results=[
             result(
                 "flaky",
+                answer_accuracy=1.0,
                 tool_path_accuracy=1.0,
                 answered_with_figures=1.0,
                 clarification_requests=0.0,
@@ -79,6 +101,7 @@ def test_errors_break_a_full_tie():
             ),
             result(
                 "solid",
+                answer_accuracy=1.0,
                 tool_path_accuracy=1.0,
                 answered_with_figures=1.0,
                 clarification_requests=0.0,
@@ -90,7 +113,7 @@ def test_errors_break_a_full_tie():
 
 
 def test_unavailable_backends_sort_last_and_never_win():
-    ok = result("ok", tool_path_accuracy=0.1)
+    ok = result("ok", answer_accuracy=0.1)
     dead = BackendResult(backend="dead", error="ImportError: no extra")
     report = ComparisonReport(suite="agent", results=[dead, ok])
     assert [r.backend for r in report.ranked()] == ["ok", "dead"]
@@ -155,6 +178,37 @@ def test_same_backend_different_model_gets_a_different_checkpoint():
     a = _checkpoint_for("agent", "groq", "llama-3.3-70b-versatile")
     b = _checkpoint_for("agent", "groq", "qwen-3-32b")
     assert a != b
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        {"retrieval_k": "6"},
+        {"rerank": "False"},
+        {"retrieval_mode": "vector"},
+        {"chunk_strategy": "recursive"},
+        {"corpus": "fixtures"},
+        {"context_source": "gold"},
+        {"index": "0123456789ab"},
+    ],
+)
+def test_any_setting_that_changes_an_answer_changes_the_checkpoint(setting):
+    """Keyed on backend, model and dataset alone, a --resume run took answers
+    produced at another k, retrieval mode, reranker, chunking or corpus, and
+    RAGAS gold and retrieved runs overwrote each other."""
+    base = {"retrieval_k": "20", "rerank": "True", "retrieval_mode": "hybrid"}
+    base |= {"chunk_strategy": "semantic", "corpus": "real", "context_source": "retrieved"}
+    base |= {"index": "ffffffffffff"}
+    assert _checkpoint_for("agent", "groq", "m", **base) != _checkpoint_for(
+        "agent", "groq", "m", **(base | setting)
+    )
+
+
+def test_pacing_alone_does_not_orphan_a_checkpoint():
+    """Loosening the rate limit after a 429 is exactly when you resume."""
+    assert _checkpoint_for("agent", "groq", "m", requests_per_minute="25") == _checkpoint_for(
+        "agent", "groq", "m", requests_per_minute="10"
+    )
 
 
 # ---- the sweep --------------------------------------------------------------

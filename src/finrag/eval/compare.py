@@ -21,20 +21,19 @@ from __future__ import annotations
 
 import logging
 import math
-import re
 import time
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
-from pathlib import Path
 
 from ..config import Settings, get_settings
 
 log = logging.getLogger(__name__)
 
-# Metrics worth ranking on, in the order they belong in a table. tool_path
-# accuracy leads because a dropped tool call is the failure that matters here:
-# the agent answers from memory and invents a figure.
+# Metrics worth ranking on, in the order they belong in a table. Whether the
+# number is right leads; tool-path accuracy follows, because a dropped tool
+# call is how a wrong number usually arrives -- recalled, not retrieved.
 AGENT_COLUMNS = (
+    ("answer_accuracy", "correct"),
     ("tool_path_accuracy", "tool path"),
     ("calculator_compliance", "calc use"),
     ("clarification_requests", "asked back"),
@@ -53,13 +52,15 @@ RAGAS_COLUMNS = (
 )
 
 # Ranking keys in priority order, each with the direction that counts as better.
-# One metric is not enough: a backend can call both tools correctly on every
+# Correctness first: tool-path accuracy alone ranked a backend that called both
+# tools and returned the wrong number at the top. Then, one metric is not enough: a backend can call both tools correctly on every
 # question and still be useless if what it produced was "which company did you
 # mean?" -- tool_path_accuracy would read 100% while the agent answered nothing.
 # So ties on the headline metric break on whether an answer with actual figures
 # came back, then on how often the model asked for information it already had,
 # then on outright errors.
 AGENT_RANK_KEYS = (
+    ("answer_accuracy", 1),
     ("tool_path_accuracy", 1),
     ("answered_with_figures", 1),
     ("clarification_requests", -1),
@@ -103,7 +104,7 @@ class BackendResult:
 class ComparisonReport:
     suite: str
     results: list[BackendResult] = field(default_factory=list)
-    rank_key: str = "tool_path_accuracy"
+    rank_key: str = "answer_accuracy"
     # Held constant across every run; recorded so the table can state them.
     fixed: dict[str, str] = field(default_factory=dict)
 
@@ -148,9 +149,9 @@ class ComparisonReport:
                 raw = r.metrics.get(key)
                 value = r.score(key)
                 if value is None:
-                    # Distinguishes "the judge failed on this metric" from
-                    # "this metric was never collected".
-                    cells.append("n/a" if isinstance(raw, float) else "—")
+                    # Distinguishes "the judge failed on this metric" (recorded,
+                    # but null or NaN) from "this metric was never collected".
+                    cells.append("n/a" if key in r.metrics else "—")
                 elif isinstance(raw, int) and not isinstance(raw, bool):
                     total = r.score(AGENT_COUNT_OF[key]) if key in AGENT_COUNT_OF else None
                     if total:
@@ -224,19 +225,6 @@ class ComparisonReport:
         }
 
 
-def _checkpoint_for(suite: str, backend: str, model: str, dataset: str = "default") -> Path:
-    """Checkpoint file for one (suite, backend, model, case set).
-
-    The case set has to be part of the key. `--dataset smoke` asks three
-    fixture questions with ids like `smoke-calc-aapl-2023`; the default suite
-    asks twenty real ones. Keying on backend and model alone let a resumed run
-    of one silently satisfy cases of the other whenever ids happened to match,
-    and left a stale file to be mistaken for a completed sweep.
-    """
-    slug = re.sub(r"[^a-z0-9]+", "-", f"{backend}-{model}-{dataset}".lower()).strip("-")
-    return Path("results") / f"{suite}-{slug}-cases.jsonl"
-
-
 def shared_context_budget(backends: list[str], settings: Settings) -> int:
     """The context budget every backend in the sweep must share.
 
@@ -272,11 +260,14 @@ def compare_backends(
 ) -> ComparisonReport:
     """Run ``suite`` once per backend and collect the results.
 
-    Every backend gets its own checkpoint file keyed by backend and resolved
-    model, so a sweep interrupted by one provider's daily quota can be resumed
-    without any chance of one backend inheriting another's answers.
+    Every backend gets its own checkpoint, keyed on its full configuration
+    (checkpoint.checkpoint_path), so a sweep interrupted by one provider's daily
+    quota can be resumed without any chance of one backend inheriting another's
+    answers.
     """
     from ..llm import default_model_for
+    from .checkpoint import checkpoint_path
+    from .tracking import config_params
 
     settings = settings or get_settings()
 
@@ -287,7 +278,7 @@ def compare_backends(
 
     report = ComparisonReport(
         suite=suite,
-        rank_key="tool_path_accuracy" if suite == "agent" else "ragas_faithfulness",
+        rank_key="answer_accuracy" if suite == "agent" else "ragas_faithfulness",
         fixed={
             "retrieval_k": str(settings.retrieval_k),
             "chunk_strategy": settings.chunk_strategy,
@@ -306,9 +297,10 @@ def compare_backends(
     if suite == "ragas":
         report.fixed["judge"] = settings.judge_backend or "SELF (not pinned)"
 
-    from .tracking import config_params
-
-    report.config = config_params(settings)
+    run = {"dataset": dataset, "corpus": corpus}
+    if suite == "ragas":
+        run["context_source"] = "retrieved"
+    report.config = config_params(settings, **run)
 
     for backend in backends:
         run_settings = replace(
@@ -330,9 +322,7 @@ def compare_backends(
         )
         model = default_model_for(backend)
         result = BackendResult(backend=backend, model=model)
-        checkpoint = _checkpoint_for(suite, backend, model, dataset)
-        if not resume and checkpoint.exists():
-            checkpoint.unlink()
+        checkpoint = checkpoint_path(suite, config_params(run_settings, **run))
 
         log.info("=== %s (%s) ===", backend, model)
         started = time.monotonic()
@@ -346,6 +336,7 @@ def compare_backends(
                     settings=run_settings,
                     limit=limit,
                     checkpoint_path=checkpoint,
+                    fresh=not resume,
                 )
             else:
                 from .ragas_eval import evaluate_ragas
@@ -356,6 +347,7 @@ def compare_backends(
                     settings=run_settings,
                     limit=limit,
                     checkpoint_path=checkpoint,
+                    fresh=not resume,
                 )
             result.metrics = sub.as_metrics()
         except Exception as exc:  # noqa: BLE001 - one dead backend must not end the sweep

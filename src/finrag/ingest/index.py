@@ -82,6 +82,21 @@ _CHUNKING_KEYS = ("chunk_strategy", "chunk_size", "chunk_overlap", "parser_versi
 _WARNED: set[Path] = set()
 
 
+def manifest_drift(settings: Settings) -> dict[str, tuple]:
+    """Chunking the index was built with that the settings do not describe.
+
+    ``{key: (index, settings)}``; empty when they agree or there is no
+    manifest. CI's shipped-index gate fails on any of it.
+    """
+    manifest = read_manifest(settings.index_dir)
+    if manifest is None:
+        return {}
+    expected = build_manifest(settings)
+    return {
+        k: (manifest.get(k), expected[k]) for k in _CHUNKING_KEYS if manifest.get(k) != expected[k]
+    }
+
+
 def check_manifest(settings: Settings) -> None:
     """Refuse an index embedded by another model; warn about one chunked differently.
 
@@ -104,9 +119,7 @@ def check_manifest(settings: Settings) -> None:
             f"{expected['embedding_model']!r}; searching it would compare vectors from two "
             "different models. Re-index, or point FINRAG_DATA_ROOT at a matching index."
         )
-    drift = {
-        k: (manifest.get(k), expected[k]) for k in _CHUNKING_KEYS if manifest.get(k) != expected[k]
-    }
+    drift = manifest_drift(settings)
     if drift and settings.index_dir not in _WARNED:
         _WARNED.add(settings.index_dir)
         log.warning(
@@ -328,7 +341,7 @@ def index_status(settings: Settings | None = None) -> tuple[bool, int, str]:
     return True, size, "ready"
 
 
-def corpus_coverage(settings: Settings | None = None) -> dict[str, list[int]]:
+def corpus_coverage(settings: Settings | None = None, store=None) -> dict[str, list[int]]:
     """Which fiscal years are indexed for which ticker.
 
     "Ask about any company and fiscal year in the index" is not usable advice
@@ -338,7 +351,8 @@ def corpus_coverage(settings: Settings | None = None) -> dict[str, list[int]]:
     """
     settings = settings or get_settings()
     try:
-        metadatas = open_store(settings).get(include=["metadatas"])["metadatas"]
+        store = open_store(settings) if store is None else store
+        metadatas = store.get(include=["metadatas"])["metadatas"]
     except Exception:  # noqa: BLE001 - an unreadable index has no coverage, not an error
         return {}
 

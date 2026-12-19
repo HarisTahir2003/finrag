@@ -308,10 +308,11 @@ def test_ollama_clients_really_do_share_a_cache_key(monkeypatch):
 def test_checkpoints_separate_datasets():
     """`--dataset smoke` and the default suite are different questions; sharing
     a checkpoint file let one satisfy the other."""
-    from finrag.eval.compare import _checkpoint_for
+    from finrag.eval.checkpoint import checkpoint_path
 
-    default = _checkpoint_for("agent", "groq", "llama-3.3-70b-versatile", "default")
-    smoke = _checkpoint_for("agent", "groq", "llama-3.3-70b-versatile", "smoke")
+    params = {"llm_backend": "groq", "resolved_model": "llama-3.3-70b-versatile"}
+    default = checkpoint_path("agent", params | {"dataset": "default"})
+    smoke = checkpoint_path("agent", params | {"dataset": "smoke"})
     assert default != smoke
 
 

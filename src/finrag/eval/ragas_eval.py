@@ -76,15 +76,16 @@ class RagasSample:
 @dataclass
 class RagasReport:
     samples: list[RagasSample] = field(default_factory=list)
-    scores: dict[str, float] = field(default_factory=dict)
+    # None is a metric the judge failed on for every sample (see _aggregate_scores).
+    scores: dict[str, float | None] = field(default_factory=dict)
     context_source: str = "retrieved"
     # Which model scored these answers. Recorded because a RAGAS number is only
     # comparable against another produced by the same judge.
     judge: str = ""
 
-    def as_metrics(self) -> dict[str, float | str]:
-        metrics: dict[str, float | str] = {
-            f"ragas_{k}": round(v, 4) for k, v in self.scores.items()
+    def as_metrics(self) -> dict[str, float | str | None]:
+        metrics: dict[str, float | str | None] = {
+            f"ragas_{k}": None if v is None else round(v, 4) for k, v in self.scores.items()
         }
         metrics["samples"] = len(self.samples)
         metrics["judge"] = self.judge
@@ -106,6 +107,7 @@ def build_samples(
     settings: Settings | None = None,
     use_gold_context: bool = False,
     checkpoint_path=None,
+    fresh: bool = False,
 ) -> list[RagasSample]:
     """Generate an answer per case, with context from the retriever by default.
 
@@ -118,7 +120,7 @@ def build_samples(
 
     settings = settings or get_settings()
     source = "gold" if use_gold_context else "retrieved"
-    checkpoint = Checkpoint(checkpoint_path)
+    checkpoint = Checkpoint(checkpoint_path, fresh=fresh)
     samples: list[RagasSample] = []
 
     for case in cases:
@@ -197,7 +199,7 @@ def oracle_contexts(case, store) -> list[str]:
     return [d for d in documents if any(f in d for f in figures)]
 
 
-def _aggregate_scores(result) -> dict[str, float]:
+def _aggregate_scores(result) -> dict[str, float | None]:
     """Mean score per metric from a RAGAS EvaluationResult.
 
     `dict(result)` looks like the obvious way to do this and is a trap.
@@ -212,33 +214,37 @@ def _aggregate_scores(result) -> dict[str, float]:
     matters, because a judge response that fails to parse leaves a NaN in the
     column and a plain mean would turn one bad parse into a NaN for the whole
     metric.
+
+    A metric with no usable score at all comes back as None, with a warning.
+    Dropping it silently made a judge that failed every call look like a
+    metric that was never collected.
     """
     import math
 
+    def usable(v) -> bool:
+        return isinstance(v, (int, float)) and not math.isnan(float(v))
+
     repr_dict = getattr(result, "_repr_dict", None)
+    scores_dict = getattr(result, "_scores_dict", None)
     if isinstance(repr_dict, dict) and repr_dict:
-        return {
-            k: float(v)
-            for k, v in repr_dict.items()
-            if isinstance(v, (int, float)) and not math.isnan(float(v))
+        out = {k: float(v) if usable(v) else None for k, v in repr_dict.items()}
+    elif isinstance(scores_dict, dict) and scores_dict:
+        out = {}
+        for name, values in scores_dict.items():
+            good = [float(v) for v in values if usable(v)]
+            out[name] = sum(good) / len(good) if good else None
+    else:
+        # Last resort: the public frame. Metric columns are the numeric ones.
+        frame = result.to_pandas()
+        out = {
+            str(col): float(frame[col].mean()) if usable(frame[col].mean()) else None
+            for col in frame.columns
+            if frame[col].dtype.kind in "fi"
         }
 
-    scores_dict = getattr(result, "_scores_dict", None)
-    if isinstance(scores_dict, dict) and scores_dict:
-        out: dict[str, float] = {}
-        for name, values in scores_dict.items():
-            usable = [float(v) for v in values if isinstance(v, (int, float)) and not math.isnan(v)]
-            if usable:
-                out[name] = sum(usable) / len(usable)
-        return out
-
-    # Last resort: the public frame. Metric columns are the numeric ones.
-    frame = result.to_pandas()
-    return {
-        str(col): float(frame[col].mean())
-        for col in frame.columns
-        if frame[col].dtype.kind in "fi" and not math.isnan(float(frame[col].mean()))
-    }
+    for name in (k for k, v in out.items() if v is None):
+        log.warning("ragas %s: the judge produced no usable score; reported as null", name)
+    return out
 
 
 def evaluate_ragas(
@@ -248,6 +254,7 @@ def evaluate_ragas(
     use_gold_context: bool = False,
     limit: int | None = None,
     checkpoint_path=None,
+    fresh: bool = False,
 ) -> RagasReport:
     """Score answer quality with RAGAS.
 
@@ -292,7 +299,7 @@ def evaluate_ragas(
         store = open_store(settings)
 
     samples = build_samples(
-        cases, llm, store, settings, use_gold_context, checkpoint_path=checkpoint_path
+        cases, llm, store, settings, use_gold_context, checkpoint_path=checkpoint_path, fresh=fresh
     )
 
     dataset = Dataset.from_dict(

@@ -39,7 +39,7 @@ which is the usual failure mode when an LLM is asked to do arithmetic on a docum
 | `src/finrag/cli.py` | `finrag download / index / status / ask / eval`. |
 | `Part3.ipynb` | Narrative walkthrough of the pipeline, importing from the package. |
 | `app.py` | Streamlit chat interface. |
-| `tests/` | 232 tests over parsing, fiscal years, chunk identity, calculator safety, dataset validity and the gate. |
+| `tests/` | 433 tests over parsing, fiscal years, chunk identity, calculator safety, dataset validity, eval integrity, spend caps and the gate. |
 
 The original coursework project had two further modules — extractive QnA over FinanceBench, and
 earnings-call summarization on ECTSum. Neither is part of this repository, which is the SEC filing
@@ -109,9 +109,21 @@ Most reliable tool calling, paid per token.
 It exists because the two bill differently: Vertex charges the Cloud billing account directly, so
 **Google Cloud promotional credits are consumed first** — credits the AI Studio API cannot reach at
 all on a prepay account. Authenticates with Application Default Credentials
-(`gcloud auth application-default login`) rather than a key. Note it is postpaid: credits running
+(`gcloud auth application-default login`) rather than a key. `GOOGLE_CLOUD_LOCATION` defaults
+to `global`: `us-central1` answers 404 for current Gemini models (their pages list the US only as a
+multi-region), and global is the base price, which regional endpoints exceed from Gemini 3 on. Note it is postpaid: credits running
 out does not stop the meter, so set a budget alert and know that disabling billing on the project
 is the actual kill switch.
+
+Every Vertex call is therefore **priced and capped in code** (`finrag.spend`). Each Vertex chat
+model carries a callback that prices the response from its usage metadata — thinking tokens bill as
+output, and Vertex reports them outside `output_tokens` — and adds it to a ledger in Firestore, so
+a laptop running evals and a deployed API add to one total. Before each call it refuses once the
+scope has spent its cap: `FINRAG_EVAL_CAP_USD` (default $5) for evaluations, which stop rather than
+continue on a different model. Cache hits are free and skipped; a response without usage metadata
+is charged a flat cent, so a gap overcounts rather than vanishes. The ledger needs
+`pip install 'finrag[vertex]'` and the project's Firestore database; prices are
+`finrag.spend.PRICES`, and a model without one is refused.
 
 `FINRAG_EMBEDDINGS` is separate and defaults to `local`, so **indexing is free on every one of
 these**. Only answering questions and the LLM-scored evaluations are billable, and on the two
@@ -128,7 +140,7 @@ codebase:
 | Per-minute rate caps (429s) | A client-side token-bucket limiter paces every call under each tier's published RPM — defaults per backend in `DEFAULT_RPM`, override with `FINRAG_RPM`. Never hitting the limit beats recovering from it. |
 | Request-size ceilings (Groq meters 8K per *minute*, which an agent's growing scratchpad reaches faster than any single prompt would) | Retrieved context is trimmed to a token budget before it reaches the model (`FINRAG_MAX_CONTEXT_TOKENS=auto`), dropping the lowest-ranked whole chunks instead of failing the call. |
 | Daily quotas dying mid-run | Every completed evaluation case is checkpointed to `results/<suite>-cases.jsonl` as it finishes; rerun with `--resume` and only the unfinished cases spend quota. Failed cases are deliberately not checkpointed, so they retry. |
-| Re-running while iterating | Identical LLM calls are served from a SQLite cache (`data/llm_cache.db`, on by default) — an unchanged re-run costs zero tokens. RAGAS judge calls benefit most. |
+| Re-running while iterating | Identical LLM calls are served from a SQLite cache (`data/llm_cache-<backend>-<model>.db`, on by default), agent steps included — an unchanged re-run costs zero tokens. RAGAS judge calls benefit most. |
 | One provider's quota too small | `FINRAG_LLM_FALLBACKS=groq,openrouter` chains providers on the plain-chat paths, making the usable budget the union of the tiers. |
 | RAGAS's own concurrency | The judge runs with `RunConfig(max_workers=1)` plus bounded retries — the default of 16 concurrent workers is a guaranteed 429 on any free tier. |
 
@@ -203,11 +215,16 @@ Three tiers, separated by what they cost to run.
 
 ```bash
 finrag eval datasets --gate               # are the cases themselves sound? free, no LLM
-finrag eval retrieval --fixtures --gate   # no LLM, no API key, free — this is the CI gate
-finrag eval retrieval                     # same, against the real downloaded corpus
+finrag eval retrieval --fixtures --gate   # no LLM, no API key, free — CI gate on the fixtures
+finrag eval retrieval --gate              # same, on the shipped index — the second CI gate
 finrag eval ragas --limit 10              # needs whichever key FINRAG_LLM_BACKEND wants
 finrag eval agent                         # same
 ```
+
+Every command except `--fixtures` runs on the shipped index, unpacking `data/chroma_local.tar.xz`
+first if the checkout has none. A flag a suite does not read is reported rather than silently
+ignored, and a run that fails — nothing downloaded, nothing indexed, a case that errored, a gate
+breached — exits non-zero.
 
 **Datasets** checks the evaluation cases against the corpus before anything is scored with them.
 Hand-authored expectations rot in one particular way: they assert something the filings do not
@@ -222,10 +239,18 @@ found in twenty-nine cases —
 - a question about Meta's "Year of Efficiency", which is earnings-call language and appears nowhere
   in the 10-K.
 
-Each one silently depressed a headline metric. The checker runs in two tiers: structural checks need
-only the YAML and run in CI, while corpus checks need the downloaded filings and run locally.
-`derived_figures` marks values an answer computes — an average, a sum — which legitimately appear in
-no chunk.
+Each one silently depressed a headline metric. Two more surfaced when `answer_accuracy` needed an
+exact figure for every quantitative case: Visa's payout ratio was given as "about 23%" where the
+filing supports 3,203 / 14,957 = 21.4%, and Nvidia's cash as growing $12.6B to $25.9B where the
+filing says $12.7B to $26.0B.
+
+The checker runs in two tiers: structural checks need only the YAML, while corpus checks need an
+index — and since CI unpacks the shipped one, both run there. Structurally, every agent question
+must name its company and fiscal year, because the agent eval sends the question exactly as a user
+would; it used to append "(Company: X. Fiscal year: Y.)", which flattered the very clarification
+and tool-path scores it was measuring. Corpus checks match case-sensitively, as the retrieval
+evaluator does. `derived_figures` marks values an answer computes — an average, a sum — which
+legitimately appear in no chunk.
 
 **Retrieval** is scored by exact substring matching against a labelled set, so it is deterministic
 and costs nothing. It reports hit rate, MRR, and `filter_accuracy` — the fraction of retrieved
@@ -349,22 +374,40 @@ Measured on the five quantitative cases, which are the ones an oracle context ca
 (narrative cases carry no figures to select on, and are skipped rather than scored against
 something invented):
 
+Measured 2026-12-19, with Vertex `gemini-2.5-flash` as both generator and judge:
+
 | metric | retrieved (k=20) | oracle |
 |---|---|---|
-| faithfulness | 0.900 | 0.560 |
-| answer_relevancy | 0.567 | 0.510 |
-| context_precision | 0.113 | 0.650 |
+| faithfulness | 0.500 | 0.300 |
+| answer_relevancy | 0.562 | 0.743 |
+| context_precision | 0.117 | 0.650 |
 
-Two of those deserve comment rather than celebration.
+*Superseded:* the earlier run, before reranking, scored faithfulness 0.900 retrieved and 0.560
+oracle; answer_relevancy 0.567 and 0.510; context_precision 0.113 and 0.650.
+
+**The fall in faithfulness is the judge, not the pipeline.** Context precision barely moved (0.113
+to 0.117), so retrieval did not get worse. The per-sample scores show what did change. Two of the
+five retrieved answers (Apple and Nvidia) are refusals: "The context does not contain the answer."
+August's run gave the same two refusals. Today the judge scores each refusal 0.0, but rescoring
+an August refusal of the same form ("The context does not contain the reasons…") gives 1.0. With
+five samples, two refusals scored 0 or 1 is the whole difference between 0.5 and 0.95.
+Faithfulness at this sample size says how the judge reads refusals, not how often the pipeline is
+right. That is what `answer_accuracy` is for.
+
+The refusals are worth noting in their own right. This suite answers from a single retrieval
+pass. The agent, which searches for each figure separately, gets both cases right (above).
+
+Two of those numbers deserve comment rather than celebration.
 
 **Retrieval beats the oracle on faithfulness, and that is a fact about the metric.** Faithfulness
 asks whether each claim is supported by the supplied context. Twenty chunks support almost any
 claim somewhere; one 844-character oracle chunk does not contain the intermediate arithmetic, so
-correct reasoning scores as unfaithful. RAGAS faithfulness rises with context size almost
+correct reasoning scores as unfaithful. Today's oracle run shows it outright: Amazon's correct
+−0.53% margin scores 0.0, because the ratio itself appears nowhere in the context. RAGAS faithfulness rises with context size almost
 mechanically — which is precisely why the original notebook's 0.7393, measured on small perfect
 contexts, is not comparable to any number here, in either direction.
 
-**context_precision of 0.110 says roughly two chunks in twenty are relevant** — and reranking did
+**context_precision near 0.11 says roughly two chunks in twenty are relevant** — and reranking did
 not move it, which is the more useful finding. Faithfulness rose 0.900 to 0.950 and MRR 0.720 to
 0.824, while context_precision went 0.113 to 0.110. That is not a failure of the reranker; it is
 what the metric measures. Precision is the fraction of *returned* chunks that are relevant, and
@@ -416,31 +459,49 @@ One prediction here was simply wrong and is worth recording: context_precision w
 as k fell. It falls — 0.058 at k=3, 0.122 at k=15, 0.124 at k=20 — because RAGAS weights precision
 by rank rather than computing relevant-over-returned.
 
-**Agent** runs the full tool-calling loop over the 20-question set and scores tool-path accuracy,
-calculator compliance, and how often the agent asks for a ticker it was already given — the
-dominant failure mode in the original run, tracked separately because it is a prompt problem rather
-than a reasoning one.
+**Agent** runs the full tool-calling loop over the 20-question set. It scores whether the answer is
+right (`answer_accuracy`, on the fifteen cases with a checkable figure), tool-path accuracy,
+calculator compliance, and how often the agent asks the user for something the question already
+gave. Measured 2026-12-19 on Vertex `gemini-2.5-flash`, k=20, hybrid retrieval with reranking, on
+the shipped semantic index, with questions passed as written and no ticker or year hint. (Vertex
+support for `gemini-2.5-flash` ended 2026-10-20. The global endpoint still served it on the day of
+measurement, but a re-run may need a newer model.)
 
 | metric | value |
 |---|---|
-| tool_path_accuracy | 1.00 |
-| calculator_compliance | 1.00 |
-| answered_with_figures | 0.95 |
-| clarification_requests | **0.00** |
+| answer_accuracy | **0.93** (14 of 15) |
+| tool_path_accuracy | 0.95 |
+| calculator_compliance | 0.95 |
+| answered_with_figures | 1.00 |
+| clarification_requests | 0.00 |
 | errors | 0 |
 
-`clarification_requests` is the row the rebuild was for. The original suite's single reported figure
-was a 60% "functional tool call accuracy", and its largest component was the agent replying "which
-company are you interested in?" about a ticker the question had already named. Across twenty cases
-it now never happens.
+The previous run on the same prompt scored 15 of 15. The case that flips is Meta's. In one run
+the answer's two margins (37% to 47%) sit in the message that called the calculator, and the final
+answer says only "a 10 percentage point increase", so the reader never sees the margin. The one
+tool-path miss is Netflix: it subtracts free cash flow from net income without the calculator.
 
-Those two 1.00s were 0.90 before the datasets were validated, and the entire difference was
-defects in the cases rather than changes to the agent. One demanded arithmetic for a figure the
-filing states outright, so the agent was scored as failing for reading it. The other asked about
-Meta's "Year of Efficiency", which is earnings-call language absent from the 10-K.
+The first run on these questions scored **0.80**. Until this round every eval question had the
+ticker and fiscal year appended, a hint a real user never gives. Without it, the agent searched
+Alphabet as `GOOG` (the index has `GOOGL`), found nothing and gave up. It also asked for
+JPMorgan's ticker instead of trying `JPM`. The fix was in the agent, not the dataset: its prompt
+now lists the indexed tickers and years.
 
-A 1.00 on twenty cases is a small sample and should be read as "no known failures" rather than
-"solved" — which is the argument for a wider case set, not for a louder claim.
+*Superseded:* the earlier table (tool_path_accuracy 1.00, calculator_compliance 1.00,
+clarification_requests 0.00) was measured with that hint and had no correctness score. It said
+how the agent behaved, not whether it was right.
+
+Two dataset defects came out of this round, both fixed in the cases rather than the agent. Nvidia's
+"cash position" also fits cash and cash equivalents alone ($3.4B to $7.3B), which Gemini answered
+correctly against a reference that meant the larger figure including marketable securities ($13.3B
+to $26.0B). The question now names the measure. Alphabet's effective tax rate is stated in the
+filing, yet the case demanded a calculator call; it no longer does. The earlier validation found
+the same defect class twice. One case demanded arithmetic for a figure the filing states outright.
+The other asked about Meta's "Year of Efficiency", which is earnings-call language absent from
+the 10-K.
+
+Fifteen checkable answers is a small sample. A one-case flip moves `answer_accuracy` by 0.07, so
+read 0.93 as "one known failure mode", not a rate to two decimals.
 
 Every run is logged to `results/` as JSON, and to MLflow when it is installed, alongside the
 configuration that produced it — including the backend and the *resolved* model name, since
@@ -462,14 +523,16 @@ plus a JSON record in `results/`. Three things make the ranking mean what it app
   checks — there is no judge to be biased. For the RAGAS suite, set `FINRAG_JUDGE_BACKEND` to pin
   one judge across every run; leave it unset and the command warns you, because each backend would
   otherwise score its own answers.
-- **Ties break on something real.** Ranking is by tool-path accuracy, then by whether an answer
-  containing figures actually came back, then by how often the model asked for a ticker it was
-  already given. A backend can call both tools perfectly on every question and still be useless if
-  every reply was "which company did you mean?" — one metric would rank it joint first.
+- **Ranked on being right.** Ranking is by `answer_accuracy` first — ranked on tool path alone, a
+  backend that called both tools and returned the wrong number came out on top. Ties then break on
+  tool-path accuracy, on whether an answer containing figures came back, and on how often the
+  model asked for a ticker it was already given.
 
-Each backend gets its own checkpoint file keyed by backend *and* resolved model, so a sweep
-interrupted by one provider's daily quota resumes with `--resume` and no risk of one backend
-inheriting another's answers.
+Each backend gets its own checkpoint, keyed on a hash of its complete configuration — k, retrieval
+mode, reranker, chunking, the index's manifest, dataset, corpus, and for RAGAS the context source —
+so a sweep interrupted by one provider's daily quota resumes with `--resume` and can never mix in
+answers produced under different settings. Without `--resume` a run starts fresh, but replaces the
+old checkpoint only once it has a result of its own to write.
 
 ### Tests
 
@@ -477,23 +540,25 @@ inheriting another's answers.
 pytest
 ```
 
-232 tests, no API key and no network required — they run against committed SEC-format fixtures.
+433 tests, no API key and no network required — they run against committed SEC-format fixtures.
 
 ## Known limitations
 
-**1. The gate runs on a small synthetic corpus.** Three fixture filings, chunked small so ranking is
-actually exercised. It will catch a broken filter, a broken parser or a serious retrieval
-regression. It will not catch subtle quality loss, because nine probes over ten chunks cannot.
-Widening it needs a labelled set over real filings, which is the obvious next step.
+**1. The retrieval gate has thirty real probes.** CI gates twice: on three synthetic fixtures, and
+on the shipped index over thirty real-corpus probes (hit rate ≥ 0.96, MRR ≥ 0.80, against measured
+1.0 and 0.824), failing as well if the index was chunked differently from the code's settings.
+Thirty probes catch a broken filter, parser or ranking; they will not catch a slight loss of
+quality, which needs a wider labelled set.
 
 **2. The historical numbers predate every fix.** `docs/baseline-results.md` was produced with
 incorrect fiscal years, fixed-width chunking and gold-context evaluation. It is kept as a baseline
 to beat, not as a description of the current system. The end-to-end RAGAS figure has not yet been
 run over the full ten-ticker corpus.
 
-**3. Answer correctness is not scored automatically.** The agent suite scores tool paths and
-whether an answer contains figures at all. Judging whether an answer is *right* still needs the
-RAGAS tier and, for the narrative questions, a human.
+**3. Answer correctness is scored for numbers only.** `answer_accuracy` checks the fifteen
+quantitative cases against the figure the filing supports, within a stated tolerance. It reads
+magnitudes, so a sign error passes, and it accepts the answer if *any* figure in it matches. The
+five narrative questions still need the RAGAS tier and a human.
 
 **4. Fiscal-year labelling assumes the common convention.** The fiscal year is taken to be the
 calendar year in which the period ends, except that a period ending in the first week of January

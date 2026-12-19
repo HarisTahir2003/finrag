@@ -18,6 +18,7 @@ cases:
     question: "What is the current ratio for Apple in fiscal 2023?"
     expected_tools: [search_10k_reports, calculator]
     reference_answer: "About 0.988 (total current assets $143,566M / total current liabilities $145,308M)."
+    expected: {value: 0.988, unit: ratio, tolerance: 0.005}
 
   - id: smoke-narrative-amzn-2022
     category: narrative
@@ -34,3 +35,4 @@ cases:
     question: "Using cost of revenue and inventories, estimate NVIDIA's inventory turnover for fiscal 2024."
     expected_tools: [search_10k_reports, calculator]
     reference_answer: "Roughly 3.1x (cost of revenue $16,621M / inventories $5,282M)."
+    expected: {value: 3.15, unit: ratio, tolerance: 0.05}

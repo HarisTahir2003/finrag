@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import sys
 
 from dotenv import find_dotenv, load_dotenv
@@ -136,6 +135,10 @@ def main(argv: list[str] | None = None) -> int:
             settings=settings,
         )
         print(f"\n{sum(counts.values())} filings on disk across {len(counts)} tickers")
+        empty = [t for t, n in counts.items() if n == 0]
+        if empty or not counts:
+            print(f"no filings for: {', '.join(empty) or 'any ticker'} -- see the log above")
+            return 1
         return 0
 
     if args.command == "index":
@@ -143,6 +146,9 @@ def main(argv: list[str] | None = None) -> int:
 
         result = index_filings(settings=settings)
         print(f"\nindexed {result['filings']} filings -> {result['chunks']} chunks")
+        if not result["filings"]:
+            print("nothing was indexed -- run `finrag download` first")
+            return 1
         if result["failed"]:
             print(f"{result['failed']} filing(s) failed -- see the log above")
             return 1
@@ -211,19 +217,25 @@ def main(argv: list[str] | None = None) -> int:
         uvicorn.run("finrag.api:app", host=args.host, port=args.port, reload=args.reload)
         return 0
 
-    if args.command == "eval":
-        return _run_eval(args, settings)
+    from .spend import SpendCapReached
 
-    if args.command == "compare":
-        return _run_compare(args, settings)
+    try:
+        if args.command == "eval":
+            return _run_eval(args, settings)
 
-    if args.command == "ask":
-        from .agent import answer_text, build_agent
+        if args.command == "compare":
+            return _run_compare(args, settings)
 
-        agent = build_agent(settings=settings, verbose=args.verbose)
-        result = agent.invoke({"input": args.question})
-        print(f"\n{answer_text(result['output'])}")
-        return 0
+        if args.command == "ask":
+            from .agent import answer_text, build_agent
+
+            agent = build_agent(settings=settings, verbose=args.verbose)
+            result = agent.invoke({"input": args.question})
+            print(f"\n{answer_text(result['output'])}")
+            return 0
+    except SpendCapReached as exc:
+        print(f"\nstopped: {exc}. Raise FINRAG_EVAL_CAP_USD only if the credits allow it.")
+        return 1
 
     return 1
 
@@ -234,6 +246,8 @@ def _fixture_index(settings):
     Lets the retrieval suite run on a fresh clone with no EDGAR download and no
     API key, which is what makes it usable as a CI gate.
     """
+    import atexit
+    import shutil
     import tempfile
     from dataclasses import replace
     from pathlib import Path
@@ -243,7 +257,11 @@ def _fixture_index(settings):
     fixtures = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "sec-edgar-filings"
     paths = sorted(fixtures.glob("**/full-submission.txt"))
     if not paths:
-        raise SystemExit(f"no fixtures found under {fixtures}")
+        raise SystemExit(
+            f"--fixtures needs a source checkout: the test fixtures are not installed with "
+            f"the package, and none were found under {fixtures}. Run from the repository, "
+            "installed with `pip install -e .`."
+        )
 
     # The fixtures are only a couple of KB each. At the production chunk size they
     # would each index as a single chunk, so every filtered query would have exactly
@@ -251,6 +269,9 @@ def _fixture_index(settings):
     # cannot fail is not a gate. A smaller chunk size splits each filing into several
     # passages so ranking is actually exercised.
     tmp = Path(tempfile.mkdtemp(prefix="finrag-eval-"))
+    # Removed at exit rather than by a context manager: the store opened on it
+    # is used by the caller after this returns. Every run used to leave one behind.
+    atexit.register(shutil.rmtree, tmp, ignore_errors=True)
     settings = replace(settings, data_root=tmp, chunk_size=400, chunk_overlap=60)
     result = index_filings(paths=paths, settings=settings)
     print(f"indexed {result['filings']} fixtures -> {result['chunks']} chunks\n")
@@ -269,6 +290,8 @@ def _run_compare(args, settings) -> int:
     store = None
     if args.fixtures:
         store, settings = _fixture_index(settings)
+    else:
+        _ensure_shipped_index(settings)
 
     cases = None
     if args.dataset:
@@ -310,13 +333,61 @@ def _run_compare(args, settings) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report.as_dict(), indent=2), encoding="utf-8")
     print(f"\nWritten to {out}")
-    return 0
+    return 0 if winner else 1
+
+
+def _ensure_shipped_index(settings) -> None:
+    """Unpack the committed index if this checkout has none, as the API does.
+
+    Without it every eval on a fresh clone -- CI included -- found no index,
+    and the dataset validator quietly skipped its corpus tier.
+    """
+    from .bootstrap import ensure_index
+
+    if ensure_index(settings):
+        print(f"unpacked the shipped index into {settings.index_dir}\n")
+
+
+# What each eval suite reads. Anything else given is ignored, and said so.
+_EVAL_FLAGS = {
+    "datasets": {"gate"},
+    "retrieval": {"fixtures", "gate"},
+    "ragas": {"fixtures", "limit", "gold_context", "dataset", "resume"},
+    "agent": {"fixtures", "limit", "dataset", "resume"},
+}
+
+
+def _print_spend(settings) -> None:
+    if "vertex" not in (settings.llm_backend.lower(), settings.judge_backend.lower()):
+        return
+    from .spend import spent
+
+    print(f"\nVertex spend so far (evals): ${spent(settings):.2f} of ${settings.eval_cap_usd:.2f}")
 
 
 def _run_eval(args, settings) -> int:
-    from pathlib import Path
 
+    from .eval.checkpoint import checkpoint_path
     from .eval.tracking import config_params, track_run
+
+    if args.gate and args.suite in ("ragas", "agent"):
+        # Accepting the flag and exiting 0 regardless would report a passing
+        # gate on a suite that has none, which is worse than refusing.
+        print(
+            f"--gate is only implemented for the retrieval and datasets suites; "
+            f"'{args.suite}' has no thresholds. Its scores depend on a live model, so a "
+            "pass/fail bar would be flaky rather than a gate."
+        )
+        return 2
+    for flag in ("fixtures", "limit", "gold_context", "dataset", "resume"):
+        if getattr(args, flag) and flag not in _EVAL_FLAGS[args.suite]:
+            print(
+                f"warning: --{flag.replace('_', '-')} has no effect on the {args.suite} suite",
+                file=sys.stderr,
+            )
+
+    if not args.fixtures:
+        _ensure_shipped_index(settings)
 
     # Deliberately before --fixtures. This suite asks whether the cases assert
     # things the real filings support, and the fixtures are three toy documents
@@ -343,27 +414,16 @@ def _run_eval(args, settings) -> int:
 
         cases = load_agent_cases(DATASETS_DIR / f"{args.dataset}.yaml")
 
-    # Checkpoints are keyed by suite AND backend AND resolved model. Keying on
-    # suite alone would let a resumed cerebras run silently inherit answers a
-    # groq run had already checkpointed, reporting one backend's output as
-    # another's -- which is exactly the corruption a cross-backend comparison
-    # cannot survive. A fresh (non-resume) run starts clean rather than
-    # inheriting stale cases.
-    checkpoint_path = None
-    if args.suite in ("ragas", "agent"):
-        from .llm import default_model_for
-
-        model = settings.chat_model or default_model_for(settings.llm_backend)
-        dataset = args.dataset or "default"
-        slug = re.sub(
-            r"[^a-z0-9]+", "-", f"{settings.llm_backend}-{model}-{dataset}".lower()
-        ).strip("-")
-        checkpoint_path = Path("results") / f"{args.suite}-{slug}-cases.jsonl"
-        if not args.resume and checkpoint_path.exists():
-            checkpoint_path.unlink()
+    # One set of params both records the run and keys its checkpoint, so a
+    # --resume can only ever continue a run under the identical configuration.
+    corpus = "fixtures" if args.fixtures else "real"
+    run = {"dataset": args.dataset or "default", "corpus": corpus}
+    if args.suite == "ragas":
+        run["context_source"] = "gold" if args.gold_context else "retrieved"
+    params = config_params(settings, uses_llm=args.suite != "retrieval", **run)
 
     if args.suite == "retrieval":
-        from .eval.gate import check
+        from .eval.gate import CORPUS_THRESHOLDS, check
         from .eval.retrieval_eval import evaluate_retrieval
         from .eval.schema import (
             CORPUS_RETRIEVAL_DATASET,
@@ -378,25 +438,29 @@ def _run_eval(args, settings) -> int:
         )
         print(report.format_table())
         metrics = report.as_metrics()
-        with track_run("retrieval", config_params(settings, uses_llm=False)) as record:
+        with track_run("retrieval", params) as record:
             record(metrics)
         print("\n" + "\n".join(f"  {k:22} {v}" for k, v in metrics.items()))
 
         if args.gate:
-            result = check(report)
+            result = check(report, None if args.fixtures else CORPUS_THRESHOLDS)
+            if not args.fixtures:
+                # The shipped index has to be what the code would build now,
+                # or this gate measures an index nobody can reproduce.
+                from .ingest.index import manifest_drift
+
+                drift = manifest_drift(settings)
+                if drift:
+                    result.passed = False
+                    result.failures.append(
+                        f"the shipped index was chunked differently from the code's settings "
+                        f"(index, settings): {drift}"
+                    )
             print("\n" + result.format())
             return 0 if result.passed else 1
         return 0
 
-    if args.gate and args.suite != "retrieval":
-        # Accepting the flag and exiting 0 regardless would report a passing
-        # gate on a suite that has none, which is worse than refusing.
-        print(
-            f"--gate is only implemented for the retrieval suite; '{args.suite}' has no "
-            "thresholds. Its scores depend on a live model, so a pass/fail bar would be "
-            "flaky rather than a gate."
-        )
-        return 2
+    path = checkpoint_path(args.suite, params)
 
     if args.suite == "ragas":
         from .eval.ragas_eval import evaluate_ragas
@@ -407,14 +471,17 @@ def _run_eval(args, settings) -> int:
             settings=settings,
             use_gold_context=args.gold_context,
             limit=args.limit,
-            checkpoint_path=checkpoint_path,
+            checkpoint_path=path,
+            fresh=not args.resume,
         )
         metrics = report.as_metrics()
-        with track_run(f"ragas-{report.context_source}", config_params(settings)) as record:
+        with track_run(f"ragas-{report.context_source}", params) as record:
             record(metrics)
         print(f"\ncontext source: {report.context_source}")
+        print(f"context budget: {params.get('max_context_tokens')} tokens (0 = unlimited)")
         print("\n".join(f"  {k:22} {v}" for k, v in metrics.items()))
-        return 0
+        _print_spend(settings)
+        return 0 if report.samples else 1
 
     from .cache import enable_llm_cache
     from .eval.agent_eval import evaluate_agent
@@ -425,13 +492,18 @@ def _run_eval(args, settings) -> int:
         store=store,
         settings=settings,
         limit=args.limit,
-        checkpoint_path=checkpoint_path,
+        checkpoint_path=path,
+        fresh=not args.resume,
     )
     print(report.format_table())
     metrics = report.as_metrics()
-    with track_run("agent", config_params(settings)) as record:
+    with track_run("agent", params) as record:
         record(metrics)
     print("\n" + "\n".join(f"  {k:22} {v}" for k, v in metrics.items()))
+    _print_spend(settings)
+    if metrics["errors"]:
+        print(f"\n{metrics['errors']} case(s) failed; re-run with --resume to retry only those")
+        return 1
     return 0
 
 

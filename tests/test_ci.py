@@ -114,3 +114,15 @@ def test_the_test_job_covers_the_python_versions_pyproject_claims(workflow):
         f"pyproject promises Python {floor} but CI never runs it; "
         "either test it or raise requires-python"
     )
+
+
+def test_the_quality_gate_measures_the_shipped_configuration(workflow):
+    """The gate ran recursive chunking over toy fixtures while production used
+    semantic chunking, and the shipped index was only checked for being non-empty."""
+    gate = workflow["jobs"]["quality-gate"]
+    install = " ".join(s.get("run", "") for s in gate["steps"])
+    assert "semantic" in install
+    runs = [s.get("run", "") for s in gate["steps"]]
+    assert "finrag eval retrieval --gate" in runs, "the shipped index is gated, not just unpacked"
+    for step in gate["steps"]:
+        assert "FINRAG_CHUNK_STRATEGY" not in (step.get("env") or {}), step["name"]

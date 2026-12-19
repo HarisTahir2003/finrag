@@ -144,5 +144,7 @@ def test_ragas_aggregate_survives_a_metric_that_failed_to_parse():
 
     scores = _aggregate_scores(NoReprDict())
     assert scores["faithfulness"] == pytest.approx(0.75)
-    assert "context_precision" not in scores, "all-NaN metric is dropped, not reported as NaN"
-    assert all(not math.isnan(v) for v in scores.values())
+    # Reported, as null: dropping it made a judge that failed every call look
+    # like a metric nobody collected.
+    assert scores["context_precision"] is None
+    assert all(v is None or not math.isnan(v) for v in scores.values())

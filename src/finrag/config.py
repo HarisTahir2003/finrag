@@ -28,6 +28,14 @@ def _env_int(name: str, default: int) -> int:
         raise ValueError(f"{name}={raw!r} is not an integer") from None
 
 
+def _env_float(name: str, default: float) -> float:
+    raw = _env(name, str(default))
+    try:
+        return float(raw)
+    except ValueError:
+        raise ValueError(f"{name}={raw!r} is not a number") from None
+
+
 _TRUE = ("1", "true", "yes", "on")
 _FALSE = ("0", "false", "no", "off")
 
@@ -208,7 +216,13 @@ class Settings:
     # -- so promotional credits apply, which the AI Studio API cannot use on a
     # prepay account.
     gcp_project: str = field(default_factory=lambda: _env("GOOGLE_CLOUD_PROJECT", ""))
-    gcp_location: str = field(default_factory=lambda: _env("GOOGLE_CLOUD_LOCATION", "us-central1"))
+    # "global", not a region: us-central1 answered 404 for every Gemini model
+    # tried on 2026-12-19 -- the model pages list the US only as a multi-region
+    # -- and global is the base price (regional costs more from Gemini 3 on).
+    gcp_location: str = field(default_factory=lambda: _env("GOOGLE_CLOUD_LOCATION", "global"))
+    # Lifetime ceiling, in USD of credit, on Vertex spend by evaluations (see
+    # finrag.spend). Kept apart from the demo's ceiling so one cannot eat the other.
+    eval_cap_usd: float = field(default_factory=lambda: _env_float("FINRAG_EVAL_CAP_USD", 5.0))
 
     # Local models via Ollama.
     ollama_base_url: str = field(

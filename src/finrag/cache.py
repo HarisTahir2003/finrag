@@ -28,6 +28,18 @@ log = logging.getLogger(__name__)
 _installed: str | None = None
 
 
+# LangChain marks a cache hit by appending ``"total_cost": 0`` to the returned
+# message's usage. In an agent loop that message is part of the *next* prompt,
+# so its key never matched the live run's and only each question's first call
+# was ever served from the cache. Live responses never carry the marker, so
+# dropping it from keys loses nothing and keeps every existing entry valid.
+_HIT_MARKER = re.compile(r', "total_cost": 0(?=\})')
+
+
+def _key(prompt: str) -> str:
+    return _HIT_MARKER.sub("", prompt)
+
+
 def cache_path(settings: Settings):
     """Where this backend and model's cache lives.
 
@@ -80,7 +92,14 @@ def enable_llm_cache(settings: Settings | None = None) -> bool:
         message=r".*allowed_objects.*",
     )
 
-    set_llm_cache(SQLiteCache(database_path=str(path)))
+    class StableKeyCache(SQLiteCache):
+        def lookup(self, prompt, llm_string):
+            return super().lookup(_key(prompt), llm_string)
+
+        def update(self, prompt, llm_string, return_val):
+            super().update(_key(prompt), llm_string, return_val)
+
+    set_llm_cache(StableKeyCache(database_path=str(path)))
     _installed = str(path)
     log.info("LLM cache on: %s", path)
     return True

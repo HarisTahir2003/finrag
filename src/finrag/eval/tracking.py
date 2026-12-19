@@ -41,15 +41,43 @@ def _mlflow():
 # named `retrieval-groq-openai-gpt-oss-120b-...`, which reads as a retrieval
 # score measured on Groq.
 _LLM_PARAMS = frozenset(
-    {"llm_backend", "chat_model", "resolved_model", "llm_fallbacks", "requests_per_minute"}
+    {
+        "llm_backend",
+        "chat_model",
+        "resolved_model",
+        "llm_fallbacks",
+        "requests_per_minute",
+        "judge_backend",
+        "judge_model",
+    }
 )
 
 
-def config_params(settings: Any, uses_llm: bool = True) -> dict[str, Any]:
-    """The settings worth recording alongside a metric.
+def index_fingerprint(settings: Any) -> str:
+    """A short hash of the index manifest, so a result names the index it ran on.
+
+    built_at is left out: rebuilding the fixture index for every run must not
+    make each run's index look new, or no fixture run could ever resume.
+    """
+    import hashlib
+
+    from ..bootstrap import read_manifest
+
+    manifest = read_manifest(settings.index_dir) if hasattr(settings, "index_dir") else None
+    if manifest is None:
+        return "none"
+    manifest = {k: v for k, v in manifest.items() if k not in ("built_at", "note")}
+    return hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def config_params(settings: Any, uses_llm: bool = True, **run: Any) -> dict[str, Any]:
+    """The settings worth recording alongside a metric -- and keying a checkpoint on.
 
     ``uses_llm=False`` omits everything about the chat model, for suites that
-    never call one.
+    never call one. ``run`` adds what is not a setting but changes the result:
+    the dataset, the corpus (fixtures or real), the RAGAS context source.
+    Every retrieval setting is here because the README's hybrid and rerank
+    tables could not be reproduced from result files that never recorded them.
     """
     raw = asdict(settings) if is_dataclass(settings) else dict(settings)
     keep = (
@@ -66,6 +94,13 @@ def config_params(settings: Any, uses_llm: bool = True) -> dict[str, Any]:
         "collection_name",
         "requests_per_minute",
         "llm_fallbacks",
+        "judge_backend",
+        "judge_model",
+        "retrieval_mode",
+        "rerank",
+        "rerank_model",
+        "rerank_candidates",
+        "query_expansion",
     )
     if not uses_llm:
         keep = tuple(k for k in keep if k not in _LLM_PARAMS)
@@ -90,6 +125,8 @@ def config_params(settings: Any, uses_llm: bool = True) -> dict[str, Any]:
     if hasattr(settings, "max_context_tokens"):
         params["max_context_tokens"] = str(settings.max_context_tokens)
 
+    params["index"] = index_fingerprint(settings)
+    params.update({k: str(v) for k, v in run.items()})
     return params
 
 

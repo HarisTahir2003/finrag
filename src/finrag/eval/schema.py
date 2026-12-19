@@ -55,6 +55,12 @@ class AgentCase:
     # listing it here is the difference between "this case is wrong" and "this
     # case does arithmetic".
     derived_figures: list[str] = field(default_factory=list)
+    # The number a correct answer must contain, for cases that have one:
+    # {value: number or list of accepted numbers, unit: percent | ratio |
+    # usd_millions, tolerance: absolute, in that unit}. A list is for figures
+    # with two accepted conventions (ROA on year-end or average assets).
+    # Narrative cases leave it unset and are not scored for accuracy.
+    expected: dict[str, Any] | None = None
 
 
 # Requires a thousands separator, which is what distinguishes a reported figure

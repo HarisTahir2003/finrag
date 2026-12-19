@@ -25,6 +25,11 @@ class Thresholds:
     max_empty_retrievals: int = 0
 
 
+# The shipped index over the 30 real-corpus probes measured hit rate 1.0, MRR
+# 0.824 and filter accuracy 1.0 (2026-12-19). One miss in thirty is 0.967.
+CORPUS_THRESHOLDS = Thresholds(min_hit_rate=0.96, min_mrr=0.80)
+
+
 @dataclass
 class GateResult:
     passed: bool

@@ -237,6 +237,7 @@ def test_agent_eval_resumes_without_repeating_calls(tmp_path):
     # next attempt, while their count survives so a resumed run cannot go on to
     # report a clean sheet.
     lines = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    lines = [line for line in lines if "id" in line]  # not the run markers
     assert sum(1 for line in lines if not line.get("error")) == 2, "2 successes recorded"
     assert sum(1 for line in lines if line.get("error")) == 2, "2 failures recorded"
 
@@ -322,5 +323,5 @@ def test_checkpoint_records_are_json_serialisable(tmp_path):
     """Guards against a Document or dataclass sneaking into the payload."""
     path = tmp_path / "cases.jsonl"
     Checkpoint(path).record("x", {"contexts": ["a", "b"], "answer": "c"})
-    line = json.loads(path.read_text().splitlines()[0])
+    line = json.loads(path.read_text().splitlines()[-1])
     assert line == {"id": "x", "contexts": ["a", "b"], "answer": "c"}

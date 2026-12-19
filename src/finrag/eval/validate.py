@@ -57,6 +57,23 @@ log = logging.getLogger(__name__)
 # rather than a filing we simply have not downloaded.
 _PLAUSIBLE_YEARS = range(1994, 2100)
 
+# How a question may name each company. The agent eval sends the question
+# exactly as written, so one that names neither company nor year can only be
+# answered by asking back -- which would score as the agent's failure.
+COMPANY_NAMES = {
+    "AAPL": ("Apple",),
+    "MSFT": ("Microsoft",),
+    "GOOGL": ("Google", "Alphabet"),
+    "AMZN": ("Amazon",),
+    "TSLA": ("Tesla",),
+    "META": ("Meta",),
+    "NVDA": ("Nvidia",),
+    "NFLX": ("Netflix",),
+    "JPM": ("JPMorgan", "JP Morgan"),
+    "V": ("Visa",),
+}
+_UNITS = ("percent", "ratio", "usd_millions")
+
 
 @dataclass
 class Finding:
@@ -191,6 +208,22 @@ def validate_structure(settings: Settings | None = None) -> ValidationReport:
                     report.add(case.id, dataset, "empty question")
                 if not case.reference_answer.strip():
                     report.add(case.id, dataset, "no reference_answer")
+                names = COMPANY_NAMES.get(case.ticker.upper(), ())
+                if names and not any(n.lower() in case.question.lower() for n in names):
+                    report.add(case.id, dataset, f"the question does not name {names[0]}")
+                if str(case.fiscal_year) not in case.question:
+                    report.add(case.id, dataset, f"the question does not name {case.fiscal_year}")
+                expected = case.expected
+                if expected is not None and (
+                    expected.get("unit") not in _UNITS
+                    or "value" not in expected
+                    or "tolerance" not in expected
+                ):
+                    report.add(
+                        case.id,
+                        dataset,
+                        f"expected needs value, tolerance and a unit in {_UNITS}: {expected}",
+                    )
                 unknown = [t for t in case.expected_tools if tool_names and t not in tool_names]
                 if unknown:
                     report.add(
@@ -250,9 +283,9 @@ def validate_against_corpus(store=None, settings: Settings | None = None) -> Val
                 # flagged amzn-2022-net-loss, whose reference offers "(2,722)"
                 # and "2,722" precisely because the sign convention varies, and
                 # which passes on the second.
-                present = [
-                    e for e in case.expect_any if any(e.lower() in d.lower() for d in documents)
-                ]
+                # Case-sensitive, as evaluate_case is: matching loosely here
+                # passed probes the evaluator could never score as a hit.
+                present = [e for e in case.expect_any if any(e in d for d in documents)]
                 if not present:
                     report.add(
                         case.id,

@@ -16,8 +16,10 @@ SYSTEM_PROMPT = """You are a financial research agent working from SEC 10-K fili
 
 Procedure:
 1. Work out which company, which fiscal year, and which figures the question needs.
-2. Call search_10k_reports once per company-year involved. It requires a ticker and a
-   fiscal year; if the question does not name one, ask the user rather than guessing.
+2. Call search_10k_reports once per company-year involved. It takes a ticker, not a
+   company name: translate the company into its ticker yourself, using the indexed
+   tickers listed below when they are. Ask the user only when the question names no
+   company or no fiscal year.
 3. Call calculator for every arithmetic step. Do not compute in your head.
 4. State the figures you retrieved and the formula you used before giving the result.
 
@@ -31,6 +33,19 @@ Common formulas:
 - Debt-to-equity     = total debt / total shareholders' equity
 - Inventory turnover = cost of goods sold / average inventory
 """
+
+
+def system_prompt(coverage: dict[str, list[int]]) -> str:
+    """The system prompt, plus which filings the index holds.
+
+    Without the list the model had to guess tickers from company names: it
+    searched Alphabet as GOOG (indexed as GOOGL), found nothing and gave up,
+    and asked the user for JPMorgan's ticker rather than trying JPM.
+    """
+    if not coverage:
+        return SYSTEM_PROMPT
+    listed = "; ".join(f"{t} {', '.join(map(str, years))}" for t, years in coverage.items())
+    return f"{SYSTEM_PROMPT}\nIndexed filings, by ticker and fiscal year: {listed}.\n"
 
 
 class SearchInput(BaseModel):
@@ -121,6 +136,7 @@ def build_agent(
             "or pip install 'finrag[google]'"
         ) from exc
 
+    from .ingest.index import corpus_coverage
     from .llm import get_chat_model
 
     settings = settings or get_settings()
@@ -129,7 +145,7 @@ def build_agent(
     llm = get_chat_model(settings, **llm_overrides)
     prompt = ChatPromptTemplate.from_messages(
         [
-            ("system", SYSTEM_PROMPT),
+            ("system", system_prompt(corpus_coverage(settings, store=store))),
             ("placeholder", "{chat_history}"),
             ("human", "{input}"),
             ("placeholder", "{agent_scratchpad}"),
@@ -147,4 +163,9 @@ def build_agent(
         # provider call never yields a chunk. Bounds the whole question.
         max_execution_time=settings.answer_timeout_seconds,
         return_intermediate_steps=True,
+        # Call the model with invoke, not stream. LangChain's streaming path never
+        # consults the LLM cache, so with the default (True) every agent call
+        # went to the provider and a re-run of unchanged cases was billed again.
+        # AgentExecutor.stream still yields each step; only tokens stop streaming.
+        stream_runnable=False,
     )

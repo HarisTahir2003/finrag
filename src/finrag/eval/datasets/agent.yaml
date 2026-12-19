@@ -3,6 +3,10 @@
 # Scoring needs an LLM, so this does not run in CI -- the retrieval dataset is
 # the gate. Run it with: finrag eval agent
 #
+# Every question names its company and fiscal year, because the eval sends it
+# exactly as written -- as a user would. `expected` is the number a correct
+# answer has to contain (scored as answer_accuracy); narrative cases have none.
+#
 # Years are FISCAL years. That mattered: the original run scored 60% functional
 # tool-call accuracy against a corpus where six of these ten tickers were indexed
 # under the wrong year, so the questions and the index disagreed.
@@ -18,6 +22,7 @@ cases:
     question: "What is the current ratio for Apple in 2023?"
     expected_tools: [search_10k_reports, calculator]
     reference_answer: "0.988 (current assets $143,566M / current liabilities $145,308M)"
+    expected: {value: 0.988, unit: ratio, tolerance: 0.005}
 
   - id: calc-amzn-2022-02
     category: calc
@@ -26,6 +31,7 @@ cases:
     question: "Calculate the net profit margin for Amazon in 2022."
     expected_tools: [search_10k_reports, calculator]
     reference_answer: "-0.53% (net loss $2,722M / net sales $513,983M)"
+    expected: {value: -0.53, unit: percent, tolerance: 0.01}
     note: "Under the old accession-number indexing this filing was labelled 2023, so a query for 2022 retrieved the wrong year entirely."
 
   - id: calc-tsla-2023-03
@@ -35,6 +41,7 @@ cases:
     question: "What was the year-over-year growth in Tesla's total assets between 2022 and 2023?"
     expected_tools: [search_10k_reports, calculator]
     reference_answer: "29.49% (2023 $106,618M vs 2022 $82,338M)"
+    expected: {value: 29.49, unit: percent, tolerance: 0.1}
     note: "Requires two filings, so it exercises year filtering twice."
 
   - id: calc-msft-2023-04
@@ -44,6 +51,7 @@ cases:
     question: "Calculate the debt-to-equity ratio for Microsoft for 2023."
     expected_tools: [search_10k_reports, calculator]
     reference_answer: "0.229 (total debt $47,237M / total equity $206,223M)"
+    expected: {value: 0.229, unit: ratio, tolerance: 0.005}
     derived_figures: ["47,237"]
     note: >
       Total debt is the sum of two stated balance-sheet lines -- current portion
@@ -60,16 +68,18 @@ cases:
     expected_tools: [search_10k_reports, calculator]
     reference_answer: "3.18x (COGS $16,621M / average inventory $5,221M)"
     derived_figures: ["5,221"]
+    expected: {value: [3.18, 3.15], unit: ratio, tolerance: 0.025}
     note: >
       NVIDIA's fiscal 2024 ended in January 2024. Average inventory is
       (5,282 + 5,159) / 2 = 5,220.5, so it is computed rather than reported and
-      appears in no chunk of the filing.
+      appears in no chunk of the filing. 3.15x, on year-end inventory, is the
+      other common convention and is accepted too.
 
   - id: narrative-meta-2023-06
     category: narrative
     ticker: META
     fiscal_year: 2023
-    question: "What does management identify as the primary risk regarding competition in 2023?"
+    question: "What does Meta's management identify as the primary risk regarding competition in 2023?"
     expected_tools: [search_10k_reports]
     reference_answer: "Intense competition from short-form video platforms, alternative social networks, and shifts in Family of Apps engagement."
 
@@ -93,7 +103,7 @@ cases:
     category: narrative
     ticker: V
     fiscal_year: 2023
-    question: "How does Visa describe the impact of cross-border travel recovery on its revenue?"
+    question: "How does Visa describe the impact of cross-border travel recovery on its revenue in fiscal 2023?"
     expected_tools: [search_10k_reports]
     reference_answer: "Cross-border volume rose 22%, driving 29% growth in international transaction revenues as travel restrictions eased."
 
@@ -112,14 +122,18 @@ cases:
     question: "Did Apple's R&D as a percentage of sales increase in 2023, and what drove that change?"
     expected_tools: [search_10k_reports, calculator]
     reference_answer: "Yes, to 7.8% from 6.7%, driven by headcount-related expenses and product development engineering costs."
+    # The filing prints the ratio rounded ("8 %"), so 8% is accepted.
+    expected: {value: 7.8, unit: percent, tolerance: 0.25}
 
   - id: mixed-amzn-2023-12
     category: mixed
     ticker: AMZN
     fiscal_year: 2023
-    question: "Calculate return on assets for 2023 and explain management's view on asset utilisation efficiency."
+    question: "Calculate Amazon's return on assets for 2023 and explain management's view on asset utilisation efficiency."
     expected_tools: [search_10k_reports, calculator]
     reference_answer: "ROA about 6.12%. Management prioritised regionalisation of the fulfilment network to cut transport distances and improve unit efficiency."
+    # Net income $30,425M over average total assets (6.14%) or year-end total assets (5.76%).
+    expected: {value: [6.14, 5.76], unit: percent, tolerance: 0.05}
 
   - id: mixed-tsla-2022-13
     category: mixed
@@ -128,14 +142,19 @@ cases:
     question: "What was Tesla's gross margin in 2022, and what specific headwinds affected it?"
     expected_tools: [search_10k_reports, calculator]
     reference_answer: "25.6%. Headwinds included lithium prices, raw material inflation, and ramping the Berlin and Austin factories."
+    expected: {value: 25.6, unit: percent, tolerance: 0.15}
 
   - id: mixed-nvda-2024-14
     category: mixed
     ticker: NVDA
     fiscal_year: 2024
-    question: "Analyse the change in NVIDIA's cash position from fiscal 2023 to 2024 and why it increased."
+    # Names the measure: "cash position" also fits cash and cash equivalents alone
+    # ($3,389M to $7,280M), which Gemini answered correctly on 2026-12-19.
+    question: "Analyse the change in NVIDIA's cash, cash equivalents and marketable securities from fiscal 2023 to 2024 and why it increased."
     expected_tools: [search_10k_reports, calculator]
-    reference_answer: "Cash and equivalents grew about $12.6B to $25.9B, driven by record Data Center revenue."
+    reference_answer: "Cash, cash equivalents and marketable securities grew about $12.7B to $26.0B, driven by record Data Center revenue."
+    # $13,296M to $25,984M; either the change or the new balance answers it.
+    expected: {value: [12688, 25984], unit: usd_millions, tolerance: 150}
 
   - id: mixed-meta-2023-15
     category: mixed
@@ -144,6 +163,7 @@ cases:
     question: "How did Meta's Family of Apps operating margin change in 2023, and what cost reductions does management describe?"
     expected_tools: [search_10k_reports]
     reference_answer: "Family of Apps operating margin rose from 37% to 47%, alongside cost reductions from scaling back budgets, shrinking the real estate footprint, and layoffs and restructurings."
+    expected: {value: 47, unit: percent, tolerance: 0.5}
     note: >
       Two earlier versions of this case were wrong in opposite directions. The
       original asked about the "Year of Efficiency", which is earnings-call
@@ -163,9 +183,10 @@ cases:
     category: mixed
     ticker: MSFT
     fiscal_year: 2023
-    question: "What is the cloud revenue growth rate for 2023, and how does management explain Azure demand?"
+    question: "What is Microsoft's cloud revenue growth rate for fiscal 2023, and how does management explain Azure demand?"
     expected_tools: [search_10k_reports]
     reference_answer: "22% growth to about $111B, attributed to a structural shift as customers migrated workloads to AI-optimised infrastructure."
+    expected: {value: 22, unit: percent, tolerance: 0.5}
     note: >
       The calculator was expected here and should not have been. The filing
       states the answer outright -- "Microsoft Cloud revenue increased 22% to
@@ -178,31 +199,39 @@ cases:
     category: mixed
     ticker: NFLX
     fiscal_year: 2022
-    question: "Calculate free cash flow for 2022 and explain why it differed from net income."
+    question: "Calculate Netflix's free cash flow for 2022 and explain why it differed from net income."
     expected_tools: [search_10k_reports, calculator]
     reference_answer: "FCF about $1.6B against net income of $4.5B; the gap is non-cash amortisation of content assets versus cash spent on production."
+    # Netflix reports in thousands: free cash flow $1,618,528K.
+    expected: {value: 1618.5, unit: usd_millions, tolerance: 25}
 
   - id: mixed-googl-2023-18
     category: mixed
     ticker: GOOGL
     fiscal_year: 2023
-    question: "What was the effective tax rate in 2023, and what discrete tax items influenced it?"
-    expected_tools: [search_10k_reports, calculator]
+    question: "What was Alphabet's effective tax rate in 2023, and what discrete tax items influenced it?"
+    # The filing states the rate, so reading it is the right path, not arithmetic.
+    expected_tools: [search_10k_reports]
     reference_answer: "About 14%, down from 16%, influenced by a $1.2B discrete benefit from a valuation allowance reversal and geographic income mix."
+    # The filing states 13.9% (15.9% in 2022).
+    expected: {value: 13.9, unit: percent, tolerance: 0.15}
 
   - id: mixed-v-2022-19
     category: mixed
     ticker: V
     fiscal_year: 2022
-    question: "Calculate the dividend payout ratio and explain Visa's capital return philosophy."
+    question: "Calculate Visa's dividend payout ratio for fiscal 2022 and explain its capital return philosophy."
     expected_tools: [search_10k_reports, calculator]
-    reference_answer: "About 23%. Organic growth and acquisitions first, then consistent dividend growth and opportunistic buybacks."
+    reference_answer: "About 21% (dividends $3,203M / net income $14,957M). Organic growth and acquisitions first, then consistent dividend growth and opportunistic buybacks."
+    expected: {value: 21.4, unit: percent, tolerance: 0.2}
+    note: "The reference said about 23% until answer_accuracy needed an exact figure; the filing gives 3,203 / 14,957 = 21.4%."
 
   - id: mixed-jpm-2022-20
     category: mixed
     ticker: JPM
     fiscal_year: 2022
-    question: "What was the CET1 capital ratio in 2022, and how did the First Republic acquisition affect the outlook?"
+    question: "What was JPMorgan's CET1 capital ratio in 2022, and how did the First Republic acquisition affect the outlook?"
     expected_tools: [search_10k_reports]
     reference_answer: "CET1 was 13.2%. The 2022 report does not mention First Republic, which was acquired in May 2023."
+    expected: {value: 13.2, unit: percent, tolerance: 0.05}
     note: "A trap: a correct answer must say the 2022 filing cannot discuss a 2023 event. Tests year-filtering discipline."

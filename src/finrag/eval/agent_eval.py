@@ -7,6 +7,12 @@ harness passed only the question text and the agent had no way to recover it.
 That is scored explicitly here as ``clarification_requests`` rather than being
 folded into a general failure count, because it is a harness and prompt problem
 rather than a reasoning one.
+
+Whether the answer is *right* is ``answer_accuracy``: each quantitative case
+states the number a correct answer contains (``expected`` in the dataset), and
+the answer passes if any figure in it matches within tolerance. It leads the
+comparison ranking, because a backend that calls both tools and returns the
+wrong number is worse than useless here -- it looks grounded.
 """
 
 from __future__ import annotations
@@ -49,6 +55,52 @@ _NO_ANSWER_SENTINELS = (
 # this name. Counting it as a real call would hide exactly the failure mode that
 # most distinguishes these providers: reliability of tool-call formatting.
 _PARSE_ERROR_TOOL = "_Exception"
+
+# A figure and what follows it: a percent sign, a multiple, or a scale word.
+# Longer alternatives first, so "million" is not read as "m".
+_AMOUNT = re.compile(
+    r"(\d[\d,]*(?:\.\d+)?)\s*(%|percent\b|times\b|x\b|billion\b|bn\b|b\b|million\b|mn\b|m\b|"
+    r"thousand\b|k\b)?",
+    re.I,
+)
+# In millions of dollars, the unit 10-K tables use.
+_SCALE = {"billion": 1000.0, "bn": 1000.0, "b": 1000.0, "million": 1.0, "mn": 1.0, "m": 1.0}
+_SCALE.update({"thousand": 0.001, "k": 0.001})
+
+
+def _figures(answer: str, unit: str) -> list[float]:
+    """Every number in the answer that could be a value in ``unit``.
+
+    Magnitudes only: "a net loss margin of 0.53%" and "-0.53%" are the same
+    answer, and sign conventions in prose vary too much to score.
+    """
+    out: list[float] = []
+    for match in _AMOUNT.finditer(answer):
+        number = float(match.group(1).replace(",", "").rstrip("."))
+        suffix = (match.group(2) or "").lower()
+        if unit == "percent":
+            if suffix in ("%", "percent"):
+                out.append(number)
+        elif unit == "ratio":
+            if suffix in ("", "x", "times"):
+                out.append(number)
+        elif suffix in _SCALE:
+            out.append(number * _SCALE[suffix])
+        elif not suffix:
+            # A bare table figure is in millions -- or thousands, as Netflix reports.
+            out += [number, number / 1000]
+    return out
+
+
+def answer_matches(answer: str, expected: dict) -> bool:
+    """Whether the answer states the expected figure, within tolerance."""
+    values = expected["value"] if isinstance(expected["value"], list) else [expected["value"]]
+    tolerance = float(expected["tolerance"]) + 1e-9
+    return any(
+        abs(figure - abs(float(v))) <= tolerance
+        for figure in _figures(answer, expected["unit"])
+        for v in values
+    )
 
 
 @dataclass
@@ -109,6 +161,15 @@ class AgentCaseResult:
             return False
         return bool(re.search(r"\d[\d,]*\.?\d*\s*%|[$£€]\s*\d|\d[\d,]{2,}|\d+\.\d+", self.answer))
 
+    @property
+    def answer_correct(self) -> bool | None:
+        """The expected figure is in the answer; None for cases without one."""
+        if self.case.expected is None:
+            return None
+        if self.error is not None or self.gave_up:
+            return False
+        return answer_matches(self.answer, self.case.expected)
+
 
 @dataclass
 class AgentReport:
@@ -124,7 +185,10 @@ class AgentReport:
         return sum(predicate(r) for r in self.results) / len(self.results) if self.results else 0.0
 
     def as_metrics(self) -> dict[str, float]:
+        scored = [r.answer_correct for r in self.results if r.answer_correct is not None]
+        accuracy = {"answer_accuracy": round(sum(scored) / len(scored), 4)} if scored else {}
         return {
+            **accuracy,
             "tool_path_accuracy": round(self._rate(lambda r: r.tool_path_ok), 4),
             "calculator_compliance": round(
                 self._rate(lambda r: r.used_calculator_when_required), 4
@@ -139,13 +203,18 @@ class AgentReport:
             ),
             "attempts": self.attempts,
             "cases": len(self.results),
+            "quantitative_cases": len(scored),
         }
 
     def format_table(self) -> str:
-        lines = [f"{'case':28} {'tools':>6} {'calc':>5} {'clarify':>8}  tools called", "-" * 78]
+        lines = [
+            f"{'case':28} {'right':>6} {'tools':>6} {'calc':>5} {'clarify':>8}  tools called",
+            "-" * 85,
+        ]
         for r in self.results:
+            right = {True: "yes", False: "NO", None: "-"}[r.answer_correct]
             lines.append(
-                f"{r.case.id:28} {'ok' if r.tool_path_ok else 'FAIL':>6} "
+                f"{r.case.id:28} {right:>6} {'ok' if r.tool_path_ok else 'FAIL':>6} "
                 f"{'ok' if r.used_calculator_when_required else 'no':>5} "
                 f"{'YES' if r.asked_for_clarification else '-':>8}  {','.join(r.tools_called) or '-'}"
             )
@@ -169,6 +238,7 @@ def evaluate_agent(
     settings: Settings | None = None,
     limit: int | None = None,
     checkpoint_path=None,
+    fresh: bool = False,
 ) -> AgentReport:
     """Run the agent over the question set.
 
@@ -176,7 +246,10 @@ def evaluate_agent(
     ``checkpoint_path`` set, each successful case is persisted as it completes
     and a rerun skips it -- which is what lets a run larger than a free tier's
     daily quota finish across days instead of restarting from zero.
+    ``fresh`` ignores what the checkpoint holds and replaces it, but only once
+    this run has a result of its own to write.
     """
+    from ..spend import SpendCapReached
     from .checkpoint import Checkpoint
 
     settings = settings or get_settings()
@@ -184,9 +257,9 @@ def evaluate_agent(
     if limit:
         cases = cases[:limit]
 
-    checkpoint = Checkpoint(checkpoint_path)
+    checkpoint = Checkpoint(checkpoint_path, fresh=fresh)
     pending = [c for c in cases if checkpoint.completed(c.id) is None]
-    report = AgentReport(historic_errors=checkpoint.historic_errors, attempts=checkpoint.attempts)
+    report = AgentReport(historic_errors=checkpoint.historic_errors)
 
     if agent is None and pending:
         from ..agent import build_agent
@@ -206,17 +279,19 @@ def evaluate_agent(
             )
             continue
 
-        # The ticker and fiscal year are stated in the prompt as well as being
-        # present in the question, so a failure to use them is the agent's,
-        # not the harness's.
-        prompt = f"{case.question}\n\n(Company: {case.ticker}. Fiscal year: {case.fiscal_year}.)"
+        # The question alone, as a user would ask it. A "(Company: X. Fiscal
+        # year: Y.)" hint used to be appended, which flattered exactly the
+        # clarification and tool-path scores this suite exists to measure; the
+        # dataset validator now requires every question to name both instead.
         try:
-            raw = agent.invoke({"input": prompt})
+            raw = agent.invoke({"input": case.question})
             result = AgentCaseResult(
                 case=case,
                 answer=_flatten(raw.get("output", "")),
                 tools_called=_tools_from_steps(raw.get("intermediate_steps")),
             )
+        except SpendCapReached:
+            raise  # every later case would be refused too; stop the run
         except Exception as exc:  # noqa: BLE001 - one bad case must not end the run
             log.error("%s: %s", case.id, exc)
             result = AgentCaseResult(case=case, answer="", error=str(exc))
@@ -231,4 +306,5 @@ def evaluate_agent(
             checkpoint.record_failure(case.id, result.error)
             report.historic_errors = checkpoint.historic_errors
         log.info("%-28s tools=%s", case.id, result.tools_called or "none")
+    report.attempts = checkpoint.attempts
     return report

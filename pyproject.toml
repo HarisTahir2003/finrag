@@ -53,7 +53,12 @@ groq = ["langchain-groq>=0.2", "langchain-classic>=1.0.0"]
 ollama = ["langchain-ollama>=0.2", "langchain-classic>=1.0.0"]
 # Gemini via Google Cloud Vertex AI -- the path that can spend Google Cloud
 # promotional credits, which the AI Studio API cannot on a prepay account.
-vertex = ["langchain-google-vertexai>=2.0.0", "langchain-classic>=1.0.0"]
+# Firestore holds the spend ledger that caps Vertex calls (finrag.spend).
+vertex = [
+    "langchain-google-vertexai>=2.0.0",
+    "langchain-classic>=1.0.0",
+    "google-cloud-firestore>=2.16",
+]
 # One client for every OpenAI-compatible endpoint: Cerebras, OpenRouter,
 # Together, Fireworks, DeepInfra, OpenAI, or a self-hosted vLLM server.
 openai-compatible = ["langchain-openai>=0.2", "langchain-classic>=1.0.0"]

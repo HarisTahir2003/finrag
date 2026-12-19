@@ -262,6 +262,10 @@ def get_chat_model(settings: Settings | None = None, **overrides: Any) -> Any:
         params.setdefault("location", settings.gcp_location)
         params.setdefault("timeout", settings.request_timeout_seconds)
         params.pop("max_tokens", None)
+        # Every Vertex call is priced and capped: it spends promotional credit.
+        from .spend import callbacks_for
+
+        params.setdefault("callbacks", callbacks_for(model, settings))
         return ChatVertexAI(model=model, **params)
 
     if backend == "ollama":
