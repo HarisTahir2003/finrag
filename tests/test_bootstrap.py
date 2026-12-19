@@ -8,12 +8,22 @@ from pathlib import Path
 
 import pytest
 
-from finrag.bootstrap import ARCHIVE_NAME, archive_for, ensure_index
+from finrag.bootstrap import ARCHIVE_NAME, MANIFEST_NAME, archive_for, ensure_index
 from finrag.config import Settings
 
 
 def _settings(root: Path) -> Settings:
     return replace(Settings(embedding_backend="local"), data_root=root)
+
+
+def _write_index(settings: Settings, built_at: str, **files: str) -> None:
+    """An index directory with a manifest, as `finrag index` leaves one."""
+    import json
+
+    settings.index_dir.mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        (settings.index_dir / name).write_text(text)
+    (settings.index_dir / MANIFEST_NAME).write_text(json.dumps({"built_at": built_at}))
 
 
 def _make_archive(root: Path, contents: dict[str, str]) -> Path:
@@ -118,8 +128,7 @@ def test_packing_and_unpacking_round_trips(tmp_path):
     from finrag.bootstrap import pack_index
 
     settings = _settings(tmp_path)
-    settings.index_dir.mkdir(parents=True)
-    (settings.index_dir / "chroma.sqlite3").write_text("database")
+    _write_index(settings, "2026-01-01T00:00:00+00:00", **{"chroma.sqlite3": "database"})
     (settings.index_dir / "segment").mkdir()
     (settings.index_dir / "segment" / "data_level0.bin").write_text("vectors")
 
@@ -142,8 +151,7 @@ def test_the_archive_carries_no_macos_metadata(tmp_path):
     from finrag.bootstrap import pack_index
 
     settings = _settings(tmp_path)
-    settings.index_dir.mkdir(parents=True)
-    (settings.index_dir / "chroma.sqlite3").write_text("database")
+    _write_index(settings, "2026-01-01T00:00:00+00:00", **{"chroma.sqlite3": "database"})
 
     archive = pack_index(settings)
     with tarfile.open(archive, "r:xz") as tar:
@@ -298,3 +306,61 @@ def test_the_api_unpacks_the_shipped_index_before_opening_it(tmp_path, monkeypat
     api._load()
 
     assert opened == [True], "the archive must be unpacked before the store is opened"
+
+
+def test_a_newer_archive_replaces_an_older_index_and_only_then(tmp_path):
+    """A persistent volume used to serve the old corpus forever after a re-pack."""
+    from finrag.bootstrap import archive_manifest, pack_index, read_manifest
+
+    settings = _settings(tmp_path)
+    _write_index(settings, "2026-02-01T00:00:00+00:00", **{"chroma.sqlite3": "new corpus"})
+    archive = pack_index(settings)
+    with tarfile.open(archive, "r:xz") as tar:
+        assert tar.getnames()[0] == f"chroma_local/{MANIFEST_NAME}", "manifest must come first"
+    assert archive_manifest(archive) == {"built_at": "2026-02-01T00:00:00+00:00"}
+
+    # An older index on disk -- what a volume kept from the last deploy holds.
+    _write_index(settings, "2026-01-01T00:00:00+00:00", **{"chroma.sqlite3": "old corpus"})
+    assert ensure_index(settings) is True
+    assert (settings.index_dir / "chroma.sqlite3").read_text() == "new corpus"
+    assert read_manifest(settings.index_dir) == {"built_at": "2026-02-01T00:00:00+00:00"}
+    assert not list(tmp_path.glob(".chroma_local.*")), "staging and retired copies are removed"
+
+    # Same build: nothing to do. A newer local build -- fresh from `finrag
+    # index`, not yet packed -- is never overwritten by the archive.
+    assert ensure_index(settings) is False
+    _write_index(settings, "2026-03-01T00:00:00+00:00", **{"chroma.sqlite3": "local build"})
+    assert ensure_index(settings) is False
+    assert (settings.index_dir / "chroma.sqlite3").read_text() == "local build"
+
+
+def test_a_caller_that_may_hold_the_index_open_never_has_it_replaced(tmp_path):
+    from finrag.bootstrap import pack_index
+
+    settings = _settings(tmp_path)
+    _write_index(settings, "2026-02-01T00:00:00+00:00", **{"chroma.sqlite3": "new corpus"})
+    pack_index(settings)
+    _write_index(settings, "2026-01-01T00:00:00+00:00", **{"chroma.sqlite3": "open elsewhere"})
+
+    assert ensure_index(settings, replace=False) is False
+    assert (settings.index_dir / "chroma.sqlite3").read_text() == "open elsewhere"
+
+
+def test_an_archive_without_a_manifest_never_replaces_an_index(tmp_path):
+    settings = _settings(tmp_path)
+    _make_archive(tmp_path, {"chroma.sqlite3": "unknown provenance"})
+    settings.index_dir.mkdir(parents=True)
+    (settings.index_dir / "chroma.sqlite3").write_text("existing")
+
+    assert ensure_index(settings) is False
+    assert (settings.index_dir / "chroma.sqlite3").read_text() == "existing"
+
+
+def test_packing_an_index_without_a_manifest_is_refused(tmp_path):
+    from finrag.bootstrap import pack_index
+
+    settings = _settings(tmp_path)
+    settings.index_dir.mkdir(parents=True)
+    (settings.index_dir / "chroma.sqlite3").write_text("database")
+    with pytest.raises(FileNotFoundError, match="re-run `finrag index`"):
+        pack_index(settings)

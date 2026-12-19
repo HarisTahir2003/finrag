@@ -85,3 +85,21 @@ def test_semantic_chunking_falls_back_when_it_produces_nothing(monkeypatch):
     chunks = chunk_filing(html=html, text="", strategy="semantic", chunk_size=500, chunk_overlap=50)
 
     assert len(chunks) > 1, "should have fallen through to recursive rather than returning []"
+
+
+def test_semantic_indexing_never_flattens_the_whole_filing(monkeypatch, aapl_fy2023):
+    """html_to_text ran over every multi-megabyte filing, then was discarded."""
+    from dataclasses import replace
+
+    from finrag.config import Settings
+    from finrag.ingest import index, parse
+
+    def flattened(html):
+        raise AssertionError("html_to_text ran for the semantic chunker")
+
+    monkeypatch.setattr(parse, "html_to_text", flattened)
+    monkeypatch.setattr(index, "html_to_text", flattened, raising=False)
+    monkeypatch.setattr("finrag.chunking.chunk_semantic", lambda html, size, overlap: ["chunk"])
+
+    settings = replace(Settings(), chunk_strategy="semantic")
+    assert [d.page_content for d in index.documents_for_filing(aapl_fy2023, settings)] == ["chunk"]

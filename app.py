@@ -116,7 +116,9 @@ settings = get_settings()
 # 134MB does not go in git -- a 45MB archive of it does. Unpacks once per
 # container, then returns immediately forever after.
 try:
-    if ensure_index(settings):
+    # replace=False: this runs on every rerun, possibly after a hot reload with
+    # a cached agent holding the index open, so it only ever fills a missing one.
+    if ensure_index(settings, replace=False):
         st.toast("Unpacked the search index", icon="📦")
 except Exception:  # noqa: BLE001 - the index gate below reports this properly
     # The exception text carries host filesystem paths, which a public page

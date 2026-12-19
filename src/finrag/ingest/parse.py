@@ -14,6 +14,10 @@ from bs4 import BeautifulSoup
 _DOC_SPLIT = "<DOCUMENT>"
 _TYPE_RE = re.compile(r"<TYPE>\s*([^\s<]+)", re.I)
 
+# Bump whenever a change here or in chunking alters the text of a chunk. The
+# index manifest records it, so an index built by older code is detectable.
+PARSER_VERSION = 1
+
 
 def html_to_markdown_tables(soup: BeautifulSoup) -> BeautifulSoup:
     """Replace every <table> with a markdown rendering of the same rows.

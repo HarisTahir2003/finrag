@@ -102,3 +102,15 @@ def test_missing_period_refuses_to_guess(tmp_path):
     bad.write_text("<SEC-HEADER>\nCONFORMED SUBMISSION TYPE:\t10-K\n</SEC-HEADER>")
     with pytest.raises(ValueError, match="CONFORMED PERIOD OF REPORT"):
         filing_metadata(bad)
+
+
+@pytest.mark.parametrize(
+    ("period_end", "expected_fy"),
+    [
+        (date(2021, 1, 2), 2020),  # a 53-week year spilling past New Year
+        (date(2020, 12, 26), 2020),  # the same company in a 52-week year
+        (date(2024, 1, 28), 2024),  # NVIDIA's late-January close is untouched
+    ],
+)
+def test_a_year_ending_in_the_first_week_of_january_is_the_prior_year(period_end, expected_fy):
+    assert fiscal_year_from_period(period_end) == expected_fy

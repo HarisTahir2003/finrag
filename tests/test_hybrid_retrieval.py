@@ -219,3 +219,26 @@ def test_concurrent_lexical_searches_neither_crash_nor_share_k():
 
     assert all(len(found) == k for k, found in results)
     assert all(r.k == 4 for r in retrieval._BM25_CACHE.values()), "the cached k was mutated"
+
+
+def test_keyword_search_ignores_case_punctuation_and_currency_signs():
+    """BM25 split on whitespace only: "Net" never matched "net", "income."
+    never matched "income", and "$143,566" never matched "143,566"."""
+    pytest.importorskip("rank_bm25")
+    import finrag.retrieval as retrieval
+
+    assert retrieval.bm25_tokens("Net Income. $143,566 (2,722) 12.5%") == [
+        "net",
+        "income",
+        "143,566",
+        "2,722",
+        "12.5",
+    ]
+
+    retrieval._BM25_CACHE.clear()
+    target = _doc("hit", "Total current assets $143,566 and Net Income.")
+    chunks = [_doc(f"c{i}", f"unrelated passage number {i} about leases") for i in range(8)]
+    store = FakeStore(vector_hits=[], all_chunks=[*chunks, target])
+
+    found = retrieval._lexical_candidates("net income 143,566", "AAPL", 2023, store, k=1)
+    assert [d.metadata["id"] for d in found] == ["hit"]

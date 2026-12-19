@@ -100,8 +100,17 @@ def fiscal_year_from_period(period_end: date, ticker: str | None = None) -> int:
     named for the calendar year in which it ends: a year ending 2022-12-31 is
     FY2022, and one ending 2024-01-28 is FY2024. Companies that label it
     otherwise are listed in FISCAL_YEAR_OVERRIDES.
+
+    One exception is structural rather than per-company. A 52/53-week year that
+    closes on the last Saturday of December spills into early January every
+    five or six years -- a year ending 2021-01-02 is FY2020. A fixed per-ticker
+    offset cannot express "only some years", so the first week of January
+    always belongs to the year before. A late-January close (NVIDIA's) is
+    untouched.
     """
     year = period_end.year
+    if period_end.month == 1 and period_end.day <= 7:
+        year -= 1
     if ticker:
         year += FISCAL_YEAR_OVERRIDES.get(ticker.upper(), 0)
     return year

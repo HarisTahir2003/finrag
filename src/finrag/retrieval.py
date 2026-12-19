@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -118,6 +119,18 @@ _BM25_CACHE: OrderedDict[tuple[str, int], object] = OrderedDict()
 _BM25_LOCK = threading.Lock()
 
 
+_TOKEN = re.compile(r"\d+(?:[.,]\d+)*|[^\W\d_]+")
+
+
+def bm25_tokens(text: str) -> list[str]:
+    """Lowercased words, with numbers kept whole.
+
+    The default tokeniser is ``str.split``: "Net" never matched "net",
+    "income." never matched "income", and "$143,566" never matched "143,566".
+    """
+    return _TOKEN.findall(text.lower())
+
+
 def _bm25_for_filing(ticker: str, fiscal_year: int, store):
     with _BM25_LOCK:
         return _bm25_for_filing_locked(ticker, fiscal_year, store)
@@ -170,7 +183,9 @@ def _bm25_for_filing_locked(ticker: str, fiscal_year: int, store):
         # Passing metadatas is not cosmetic: reciprocal_rank_fusion dedups on
         # metadata["id"], so without it the lexical and vector result sets share
         # no keys and the "fusion" silently concatenates two disjoint lists.
-        retriever = BM25Retriever.from_texts(texts, metadatas=metadatas)
+        retriever = BM25Retriever.from_texts(
+            texts, metadatas=metadatas, preprocess_func=bm25_tokens
+        )
     except ImportError:
         log.warning(
             "hybrid retrieval needs rank_bm25 (pip install 'finrag[hybrid]'); "

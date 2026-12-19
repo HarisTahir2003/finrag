@@ -143,6 +143,9 @@ def main(argv: list[str] | None = None) -> int:
 
         result = index_filings(settings=settings)
         print(f"\nindexed {result['filings']} filings -> {result['chunks']} chunks")
+        if result["failed"]:
+            print(f"{result['failed']} filing(s) failed -- see the log above")
+            return 1
         return 0
 
     if args.command == "status":

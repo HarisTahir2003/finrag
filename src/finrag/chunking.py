@@ -92,18 +92,23 @@ def chunk_semantic(html: str, chunk_size: int = 3000, chunk_overlap: int = 300) 
 
 def chunk_filing(
     html: str,
-    text: str,
+    text: str | None = None,
     strategy: str = "semantic",
     chunk_size: int = 3000,
     chunk_overlap: int = 300,
 ) -> list[str]:
     """Chunk one filing using the configured strategy.
 
-    Both the HTML and the flattened text are passed in because the two
-    strategies need different inputs and neither should re-do the other's work.
+    ``text`` is the flattened HTML. Leave it out and it is computed only if the
+    recursive path needs it: flattening a multi-megabyte 10-K up front, for a
+    semantic chunker that never reads it, was pure waste.
     """
     if strategy == "semantic":
         return chunk_semantic(html, chunk_size, chunk_overlap)
     if strategy == "recursive":
+        if text is None:
+            from .ingest.parse import html_to_text
+
+            text = html_to_text(html)
         return chunk_recursive(text, chunk_size, chunk_overlap)
     raise ValueError(f"unknown chunk strategy {strategy!r}; expected 'semantic' or 'recursive'")

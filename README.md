@@ -318,6 +318,19 @@ putting its scorer behind an optional extra would mean two correct installs retr
 and only one of them matching the numbers above. Where it is genuinely unavailable, retrieval
 degrades to vector rather than failing.
 
+Two more retrieval changes were held to the same bar, on fresh semantic indexes of the 50 filings
+(MRR, hit rate 1.000 throughout):
+
+| change | mrr before | mrr after | adopted |
+|---|---|---|---|
+| BM25 tokeniser: lowercase, punctuation stripped, numbers kept whole | 0.7412 | 0.7428 | yes |
+| tables rendered as markdown rows with their year headers | 0.7428 | 0.7131 | **no** |
+
+The tokeniser is query-time only and leaves the shipped index at 0.824. The table rendering is the
+more interesting loss: it keeps each figure next to its column header, which should help an answer,
+but the pipes spend the embedding model's 256-token window, so fewer rows of each table reach the
+vector. Whether it helps answer accuracy, which MRR does not measure, is still open.
+
 Every expectation is read out of the filing, never chosen from what the retriever returns — a probe
 whose target was picked because it already ranks well measures nothing. Each figure is the queried
 year's, taken from the column the filing's own header labels, which matters more than it sounds:
@@ -483,9 +496,16 @@ whether an answer contains figures at all. Judging whether an answer is *right* 
 RAGAS tier and, for the narrative questions, a human.
 
 **4. Fiscal-year labelling assumes the common convention.** The fiscal year is taken to be the
-calendar year in which the period ends. Correct for all ten default tickers, but some retailers
-label a year ending in early February as the *previous* fiscal year. Add them to
-`FISCAL_YEAR_OVERRIDES` in `src/finrag/ingest/metadata.py`.
+calendar year in which the period ends, except that a period ending in the first week of January
+(a 53-week year spilling past New Year) belongs to the year before. Correct for all ten default
+tickers, but some retailers label a year ending in early February as the *previous* fiscal year.
+Add them to `FISCAL_YEAR_OVERRIDES` in `src/finrag/ingest/metadata.py`.
+
+**5. The shipped index cannot be rebuilt byte-for-byte.** It was built before indexes recorded
+their `unstructured` version. Re-chunking the same 50 filings with `unstructured` 0.27.39 gives
+18,689 chunks and an MRR of 0.743, against the shipped 12,376 and 0.824, so `finrag index` today
+produces a measurably worse index. The shipped one is kept, and every index now carries an
+`index_manifest.json` recording what built it, including that version.
 
 ## Roadmap
 
