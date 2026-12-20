@@ -1,7 +1,7 @@
 """One logging setup, shared by every entry point.
 
-The CLI configured logging and nothing else did, so the Streamlit app ran with
-whatever the root logger happened to be -- which on a hosted deployment meant
+The CLI configured logging and nothing else did, so the old Streamlit app ran
+with whatever the root logger happened to be -- which on a hosted deployment meant
 finrag's own INFO lines were dropped and the only diagnostics left were
 tracebacks. That is precisely backwards: on a machine you can attach a debugger
 to, logs are a convenience; on someone else's host they are the only instrument
@@ -24,8 +24,8 @@ def configure_logging(verbose: bool = False) -> None:
     its own output underneath. ``verbose`` restores the full firehose.
 
     Adds a handler only when nothing else has. basicConfig(force=True) was the
-    obvious way to make this work under Streamlit, which installs handlers
-    before a script runs -- and it is wrong twice: it closes handlers the host
+    obvious way to make this work under a host that installs handlers before
+    our code runs (Streamlit did) -- and it is wrong twice: it closes handlers the host
     installed to capture output, and under pytest it removes caplog's, so the
     records a test is asserting on quietly stop arriving. A test caught that.
 

@@ -43,7 +43,7 @@ from pydantic import BaseModel, Field
 
 from .config import Settings, get_settings
 from .presentation import examples, failure_message, limit_message
-from .ratelimit import limiter
+from .ratelimit import limiter, spend_check
 
 log = logging.getLogger(__name__)
 
@@ -334,14 +334,11 @@ def _admit(request: AskRequest, http: Request) -> None:
             status_code=403,
             detail="Could not confirm this request came from a person. Reload the page and ask again.",
         )
-    decision = limiter.allow(
-        ("session", ip, settings.questions_per_session, float(settings.session_window_seconds)),
-        ("global", "all", settings.questions_per_day, 86_400.0),
-    )
+    decision = spend_check(settings, ip)
     if not decision.allowed:
         raise HTTPException(
             status_code=429,
-            detail=limit_message(decision, settings, own_key=False),
+            detail=limit_message(decision),
             headers={"Retry-After": str(int(decision.retry_after) + 1)},
         )
 
@@ -381,7 +378,7 @@ def _answer_events(request: AskRequest):
                 yield "step", {"text": text, "tool": None}
                 continue
             log.error("answer failed on %s: %s", route.model, exc, exc_info=exc)
-            raise AnswerFailed(failure_message(exc, route.backend, own_key=False)) from exc
+            raise AnswerFailed(failure_message(exc, route.backend)) from exc
 
 
 def _index_size() -> int:

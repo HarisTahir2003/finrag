@@ -15,7 +15,7 @@ else:  # pragma: no cover
 
 ROOT = Path(__file__).resolve().parent.parent
 # The extras the Dockerfile's lock is compiled with; its header names them.
-IMAGE_EXTRAS = ("local", "api", "app", "groq", "vertex")
+IMAGE_EXTRAS = ("local", "api", "groq", "vertex")
 
 
 def _norm(name: str) -> str:

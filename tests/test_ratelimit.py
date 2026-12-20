@@ -80,7 +80,7 @@ def test_a_limit_of_zero_disables_rather_than_blocks():
 
 
 def test_counting_is_safe_across_threads():
-    """Streamlit runs each browser session in its own thread, one process.
+    """The API serves every visitor from one thread pool in one process.
 
     Without the lock the counter loses increments and the limit leaks.
     """
@@ -103,17 +103,6 @@ def test_counting_is_safe_across_threads():
 
 
 # -------------------------------------------------------------- the policy
-
-
-def test_a_visitor_with_their_own_key_is_not_rationed():
-    """Rationing someone's own quota would be rationing their money.
-
-    It is also what makes the limits tolerable: when the shared budget is gone
-    there is still a way to use the demo.
-    """
-    settings = _settings()
-    for _ in range(100):
-        assert spend_check(settings, "visitor", shared_key=False).allowed
 
 
 def test_the_session_limit_bites_before_the_daily_one():
@@ -140,13 +129,11 @@ def test_the_daily_limit_catches_what_the_session_limit_cannot():
 # ------------------------------------------------------------- the message
 
 
-def test_a_refusal_always_offers_a_way_forward():
+def test_a_refusal_says_when_to_come_back():
     """A refusal with no next step reads as a broken app."""
-    settings = _settings()
     for scope in ("session", "global"):
-        text = limit_message(Decision(False, scope=scope, retry_after=900, limit=3), settings)
-        assert "own" in text.lower() and "key" in text.lower()
-        assert "sidebar" in text.lower()
+        text = limit_message(Decision(False, scope=scope, retry_after=900, limit=3))
+        assert "resets in about 15 minutes" in text
 
 
 def test_the_wait_is_phrased_the_way_people_speak():

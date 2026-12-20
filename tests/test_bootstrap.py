@@ -223,8 +223,8 @@ def test_losing_the_race_keeps_the_winners_index(tmp_path, monkeypatch):
 
 
 def test_concurrent_unpacks_do_not_race(tmp_path):
-    """Streamlit runs each session's script in its own thread, so a cold
-    container reaches ensure_index from several threads at once. A shared
+    """The retired Streamlit app ran each session in its own thread, so a cold
+    container reached ensure_index from several threads at once. A shared
     staging directory made them collide -- one renamed the tree away while
     another was mid-extract, and the loser crashed with 'the archive was built
     from the wrong directory' for a perfectly good archive. This is that."""
@@ -334,18 +334,6 @@ def test_a_newer_archive_replaces_an_older_index_and_only_then(tmp_path):
     _write_index(settings, "2026-03-01T00:00:00+00:00", **{"chroma.sqlite3": "local build"})
     assert ensure_index(settings) is False
     assert (settings.index_dir / "chroma.sqlite3").read_text() == "local build"
-
-
-def test_a_caller_that_may_hold_the_index_open_never_has_it_replaced(tmp_path):
-    from finrag.bootstrap import pack_index
-
-    settings = _settings(tmp_path)
-    _write_index(settings, "2026-02-01T00:00:00+00:00", **{"chroma.sqlite3": "new corpus"})
-    pack_index(settings)
-    _write_index(settings, "2026-01-01T00:00:00+00:00", **{"chroma.sqlite3": "open elsewhere"})
-
-    assert ensure_index(settings, replace=False) is False
-    assert (settings.index_dir / "chroma.sqlite3").read_text() == "open elsewhere"
 
 
 def test_an_archive_without_a_manifest_never_replaces_an_index(tmp_path):

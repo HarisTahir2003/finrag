@@ -9,7 +9,10 @@ Ask it *"what was Apple's current ratio in 2023?"* and it retrieves the balance-
 extracts the two figures, and runs the division — rather than guessing a plausible-looking number,
 which is the usual failure mode when an LLM is asked to do arithmetic on a document.
 
-> **Status: v0.3 — evaluated, gated in CI.**
+**Try it: [finrag-74n.pages.dev](https://finrag-74n.pages.dev)** — ask about ten companies' 10-Ks
+(fiscal 2021 to 2026) and check every figure against the passage it came from.
+
+> **Status: v0.6 — public demo, evaluated, gated in CI.**
 > This began as a coursework notebook. The logic now lives in an installable, tested package; the
 > fiscal-year bug that corrupted six of the ten default tickers is fixed; and evaluation runs
 > **through the retriever** rather than around it. A retrieval quality gate runs on every pull
@@ -38,10 +41,10 @@ which is the usual failure mode when an LLM is asked to do arithmetic on a docum
 | `src/finrag/eval/datasets/` | Evaluation sets as YAML, not buried in a notebook cell. |
 | `src/finrag/cli.py` | `finrag download / index / status / ask / eval`. |
 | `Part3.ipynb` | Narrative walkthrough of the pipeline, importing from the package. |
-| `app.py` | Streamlit chat interface. |
 | `web/` | The public demo's interface: a static Next.js site over the HTTP API that ticks each figure in an answer against the passage or calculation it came from. See `web/README.md`. |
+| `deploy/` | How the demo runs on Cloud Run and Cloudflare Pages, and what caps its spending. See `deploy/gcp.md`. |
 | `scripts/export_eval.py` | Writes the Evaluation page's data from `results/`. |
-| `tests/` | 433 tests over parsing, fiscal years, chunk identity, calculator safety, dataset validity, eval integrity, spend caps and the gate. |
+| `tests/` | 414 tests over parsing, fiscal years, chunk identity, calculator safety, dataset validity, eval integrity, spend caps and the gate. |
 
 The original coursework project had two further modules — extractive QnA over FinanceBench, and
 earnings-call summarization on ECTSum. Neither is part of this repository, which is the SEC filing
@@ -59,7 +62,7 @@ git clone https://github.com/HarisTahir2003/finrag.git
 cd finrag
 
 python3 -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
-pip install -e ".[local,semantic,anthropic,app,dev]"   # swap in [groq], [ollama] or [google]
+pip install -e ".[local,semantic,anthropic,api,dev]"   # swap in [groq], [ollama] or [google]
 
 cp .env.example .env       # then fill in SEC_CONTACT_EMAIL and one provider key
 ```
@@ -205,12 +208,8 @@ finrag ask "What was Apple's current ratio in fiscal 2023?"
 Indexing is safe to re-run: chunk IDs are derived from ticker, fiscal year, position and content,
 so unchanged filings are rewritten in place rather than duplicated.
 
-`Part3.ipynb` walks through the same steps with commentary, and the Streamlit app gives you a chat
-interface over the agent:
-
-```bash
-streamlit run app.py
-```
+`Part3.ipynb` walks through the same steps with commentary. For a chat interface, run the HTTP
+API below and the web UI in `web/` against it.
 
 ### The HTTP API
 
@@ -594,7 +593,7 @@ old checkpoint only once it has a result of its own to write.
 pytest
 ```
 
-433 tests, no API key and no network required — they run against committed SEC-format fixtures.
+414 tests, no API key and no network required — they run against committed SEC-format fixtures.
 
 ## Known limitations
 
@@ -636,7 +635,12 @@ produces a measurably worse index. The shipped one is kept, and every index now 
   `--gold-context` mode to reproduce the original measurement for comparison. Evaluation sets moved
   to YAML. Runs tracked to JSON and MLflow with their configuration. A retrieval quality gate runs
   in CI with no API key.
-- **v0.4 — deployment.** Dockerfile, FastAPI service, rewritten Streamlit app, live demo.
+- ~~**v0.4 — deployment.**~~ **Done.** Dockerfile, FastAPI service, spend ledger with separate
+  caps for evaluations and the demo.
+- ~~**v0.5 — public demo.**~~ **Done.** API on Cloud Run's free tier, a Next.js interface on
+  Cloudflare Pages that ticks each figure against its source, Turnstile and rate limits, a Groq
+  fallback when the credit cap or the budget kill switch stops Vertex. Deploys run on a version
+  tag. The Streamlit app it replaced was retired in v0.6.
 
 ## Licence
 

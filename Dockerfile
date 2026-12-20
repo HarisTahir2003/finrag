@@ -25,7 +25,7 @@ WORKDIR /src
 # which a container with no GPU can do exactly nothing with.
 #
 # Regenerate after changing dependencies (the command is in the lock's header):
-#   uv pip compile pyproject.toml --extra local --extra api --extra app --extra groq
+#   uv pip compile pyproject.toml --extra local --extra api --extra groq
 #     --extra vertex --python-version 3.12 --python-platform x86_64-unknown-linux-gnu
 #     --extra-index-url https://download.pytorch.org/whl/cpu
 #     --index-strategy unsafe-best-match --emit-index-url --generate-hashes
@@ -93,9 +93,8 @@ RUN echo 'export PATH="/opt/venv/bin:$PATH"' >> /home/finrag/.profile
 # the index it was built with. Chroma opens its database read-write, so the
 # files belong to the user that runs the server.
 COPY --from=builder --chown=finrag:finrag /src/data/chroma_local /app/data/chroma_local
-COPY --chown=finrag:finrag app.py ./
 
-EXPOSE 8000 8501
+EXPOSE 8000
 
 # /ready rather than /health: a container with no index is alive and useless,
 # and an orchestrator should know the difference.

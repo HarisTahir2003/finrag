@@ -17,7 +17,7 @@ dist/
 # 1.2GB of raw EDGAR submissions. Needed to *build* an index, never to serve
 # one -- the index itself is mounted or copied separately.
 data/
-# ...except the compressed index, which both Dockerfiles bake in because a
+# ...except the compressed index, which the Dockerfile bakes in because a
 # hosted container has no host filesystem to mount it from. The archive rather
 # than the unpacked directory: the directory is gitignored and absent on a
 # fresh clone, so it cannot be in the build context anyway. Re-including one

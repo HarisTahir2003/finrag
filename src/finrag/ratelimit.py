@@ -81,12 +81,11 @@ class Window:
 
 
 class RateLimiter:
-    """Fixed-window counters keyed by scope, safe across Streamlit's threads.
+    """Fixed-window counters keyed by scope, safe across the server's threads.
 
-    Streamlit runs each browser session's script in its own thread inside one
-    process, so a module-level instance of this is shared by every visitor --
-    which is exactly what the global limit needs, and exactly why the counters
-    need a lock.
+    The API runs its endpoints in a thread pool inside one process, so a
+    module-level instance of this is shared by every visitor -- which is exactly
+    what the global limit needs, and exactly why the counters need a lock.
 
     A limit of 0 or less disables that scope rather than blocking everything,
     so a misconfigured environment variable degrades to "no limit" instead of
@@ -158,25 +157,17 @@ class RateLimiter:
             self._windows.clear()
 
 
-# The instance the app uses. Module level on purpose: one process serves every
+# The instance the API uses. Module level on purpose: one process serves every
 # visitor, so this is how the global limit sees them all.
 limiter = RateLimiter()
 
 
-def spend_check(settings, session_key: str, shared_key: bool = True) -> Decision:
-    """Whether this session may ask another question on the shared key.
-
-    ``shared_key=False`` waives both limits: a visitor who supplied their own
-    key is spending their own quota, and rationing it would be rationing
-    somebody else's money. That is also what makes the limits tolerable -- when
-    the shared budget runs out there is still a way to keep using the demo.
+def spend_check(settings, session_key: str) -> Decision:
+    """Whether this visitor may ask another question.
 
     The session limit is checked first so its message names the smaller,
     sooner-resetting window when both would refuse.
     """
-    if not shared_key:
-        return Decision(allowed=True, scope="own-key")
-
     # 86400s rather than "since midnight": the provider's own daily window
     # resets on its clock, not ours, and guessing the offset would produce a
     # limit that is wrong twice a day. A rolling day is never wrong by more

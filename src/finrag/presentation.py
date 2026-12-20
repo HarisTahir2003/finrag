@@ -6,9 +6,9 @@ parsing that string back apart. That is a little awkward and entirely worth it:
 an answer of "$391,035 million" is worth what the passage behind it is worth,
 and an agent that invented the figure looks identical to one that retrieved it.
 
-Lives in the package rather than in app.py because it encodes the *agent's*
-output format, not any UI's widgets -- the HTTP layer needs exactly the same
-parsing, and a copy in each would drift.
+Lives in the package rather than in the web UI because it encodes the
+*agent's* output format: the HTTP API returns these shapes and the UI only
+renders them.
 """
 
 from __future__ import annotations
@@ -73,9 +73,8 @@ def describe_action(tool: str, tool_input) -> str:
 def summarise_steps(steps: list[dict]) -> dict:
     """Group an agent's tool calls into what a reader wants to check.
 
-    ``steps`` is a list of {"tool", "input", "observation"}. The UI and the HTTP
-    API both need this shape, and a copy in each would drift the moment one of
-    them learned about a new tool.
+    ``steps`` is a list of {"tool", "input", "observation"}: what the API sends
+    the web UI's evidence panel.
     """
     sources, calculations = [], []
     for step in steps:
@@ -100,35 +99,8 @@ def summarise_steps(steps: list[dict]) -> dict:
     return {"sources": sources, "calculations": calculations}
 
 
-# A `$` opens LaTeX in most markdown renderers, so a sentence carrying two
-# dollar figures -- which is most sentences here -- gets everything between them
-# rendered as maths. "$574,785 million in 2023, compared to Apple's $383,285"
-# came out as one italic equation.
-_CODE_SPAN = re.compile(r"(```.*?```|`[^`]*`)", re.DOTALL)
-
-
-def escape_dollars(text: str) -> str:
-    """Neutralise `$` as a maths delimiter, leaving code spans alone.
-
-    Escaping inside a code span would show a literal backslash, so the text is
-    split on fenced blocks and inline code first and only the prose between
-    them is escaped.
-    """
-    if not text:
-        return text
-    parts = _CODE_SPAN.split(text)
-    # split() with a capturing group alternates prose, delimiter, prose...
-    return "".join(
-        part if index % 2 else part.replace("\\$", "$").replace("$", "\\$")
-        for index, part in enumerate(parts)
-    )
-
-
-def failure_message(exc: BaseException, backend: str, own_key: bool = True) -> str:
+def failure_message(exc: BaseException, backend: str) -> str:
     """What to show a reader when a question fails.
-
-    ``own_key=False`` is for surfaces with no way to supply a key -- the HTTP
-    API -- where advice to paste one in "the sidebar" would point at nothing.
 
     A provider error rendered raw -- "Error code: 429 - {'error': {'message':
     'Rate limit reached for model ...'}}" -- tells a reader nothing they can act
@@ -143,26 +115,13 @@ def failure_message(exc: BaseException, backend: str, own_key: bool = True) -> s
     name = backend.title()
 
     if kind == "quota":
-        reset = f"**The daily {name} quota for this demo is used up.** It resets every 24 hours."
-        if not own_key:
-            return reset
-        return (
-            f"{reset} To keep going now, put your own free "
-            f"{name} API key in the sidebar — it is held for your session only, "
-            "is never written to disk, and is not shared with anyone else using "
-            "this page."
-        )
+        return f"**The daily {name} quota for this demo is used up.** It resets every 24 hours."
     if kind == "too_large":
         return (
             "**That question needed more context than the free tier allows in one "
             f"request.** {name}'s free tier caps a single request, and comparing two "
             "companies sends both filings at once. Ask about one company at a time -- "
-            '"What was Amazon\'s net income in 2023?", then the same for Apple'
-            + (
-                " -- or put your own key in the sidebar if yours has a higher limit."
-                if own_key
-                else "."
-            )
+            '"What was Amazon\'s net income in 2023?", then the same for Apple.'
         )
     if kind == "rate_limit":
         return (
@@ -171,15 +130,9 @@ def failure_message(exc: BaseException, backend: str, own_key: bool = True) -> s
             "company rather than comparing two also helps, since a comparison "
             "sends several filings' worth of context at once."
         )
-    if kind in ("auth", "missing_key") and not own_key:
+    if kind in ("auth", "missing_key"):
         log.error("the server's %s key was refused: %s", backend, exc)
         return "**This demo's model provider refused its key.** The server log has the details."
-    if kind in ("auth", "missing_key"):
-        return (
-            f"**That {name} API key was rejected.** Check it in the sidebar. "
-            "Leaving the box empty falls back to the key configured on the "
-            "server, if there is one."
-        )
     # Unclassified. The detail goes to the log, not to the page.
     #
     # This is the branch that put a provider's raw JSON in front of a visitor
@@ -200,30 +153,21 @@ def failure_message(exc: BaseException, backend: str, own_key: bool = True) -> s
     )
 
 
-def limit_message(decision, settings, own_key: bool = True) -> str:
+def limit_message(decision) -> str:
     """What to tell someone whose question was refused before it ran.
 
-    Refusing without a way forward reads as a broken app, so both branches name
-    one where there is one: the visitor's own key is the escape hatch, and it is
-    free. The API has no key box (``own_key=False``), so it says when to return.
+    Refusing without a way forward reads as a broken app, so it says when to
+    come back.
     """
-    own_key = (
-        "Put your own free API key in the sidebar to keep going -- it is used only for your session."
-        if own_key
-        else ""
-    )
-
     if decision.scope == "session":
         return (
             f"**You have asked {decision.limit} questions in the last hour, which is this "
-            f"demo's limit per visitor.** It resets in about {decision.retry_after_human}. "
-            f"{own_key}"
-        ).strip()
+            f"demo's limit per visitor.** It resets in about {decision.retry_after_human}."
+        )
     return (
-        "**This demo has used its daily budget of questions.** It runs on a free API tier "
-        f"shared by everyone who visits, and resets in about {decision.retry_after_human}. "
-        f"{own_key}"
-    ).strip()
+        "**This demo has used its daily budget of questions.** The budget is shared by "
+        f"everyone who visits, and resets in about {decision.retry_after_human}."
+    )
 
 
 # A single comparison sends two filings in one request, ~8,600 tokens against

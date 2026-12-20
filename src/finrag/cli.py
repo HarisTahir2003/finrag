@@ -18,7 +18,7 @@ from .config import DEFAULT_TICKERS, get_settings
 
 
 def _configure_logging(verbose: bool) -> None:
-    """See finrag.logconfig -- shared with the Streamlit app, which had none."""
+    """See finrag.logconfig -- one setup for every entry point."""
     from .logconfig import configure_logging
 
     configure_logging(verbose=verbose)
@@ -26,8 +26,8 @@ def _configure_logging(verbose: bool) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     # Every setting is read from the environment, and .env is where the README
-    # and .env.example both tell you to put it -- but only app.py was loading
-    # it, so the CLI ignored the file entirely. That failed loudest on
+    # and .env.example both tell you to put it -- but only the old Streamlit app
+    # loaded it, so the CLI ignored the file entirely. That failed loudest on
     # SEC_CONTACT_EMAIL, which raises, and quietest everywhere else: an unread
     # GROQ_API_KEY looks like no key at all, and an unread FINRAG_RETRIEVAL_K
     # silently restores k=20, which is exactly the free-tier profile a user was

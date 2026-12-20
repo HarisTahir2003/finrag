@@ -21,7 +21,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 
-# The CLI and the Streamlit app need the same flattening; see agent.answer_text.
+# The CLI and the API need the same flattening; see agent.answer_text.
 from ..agent import answer_text as _flatten
 from ..config import Settings, get_settings
 from .schema import AgentCase, load_agent_cases

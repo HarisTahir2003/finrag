@@ -21,12 +21,3 @@ services:
       FINRAG_LLM_BACKEND: vertex
       GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-}
       GOOGLE_CLOUD_LOCATION: ${GOOGLE_CLOUD_LOCATION:-global}
-
-  ui:
-    volumes:
-      - ./data:/app/data
-      - ${HOME}/.config/gcloud:/home/finrag/.config/gcloud:ro
-    environment:
-      FINRAG_LLM_BACKEND: vertex
-      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-}
-      GOOGLE_CLOUD_LOCATION: ${GOOGLE_CLOUD_LOCATION:-global}

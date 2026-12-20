@@ -35,7 +35,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -e ".[dev,api,app,groq]"
+      - run: pip install -e ".[dev,api,groq]"
       - run: pytest
         env:
           FINRAG_CHUNK_STRATEGY: recursive

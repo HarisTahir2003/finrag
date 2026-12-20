@@ -297,12 +297,11 @@ def test_the_quota_message_tells_the_visitor_what_to_do():
     daily = _groq_error("RateLimitError", 429, "on requests per day (RPD): Limit 1000, Used 1000")
     text = failure_message(daily, "groq")
 
-    assert "sidebar" in text.lower(), "must point at the control that fixes it"
-    assert "session" in text.lower(), "must say the key is not stored"
+    assert "resets every 24 hours" in text, "must say when it comes back"
 
     minute = _groq_error("RateLimitError", 429, "on tokens per minute (TPM): Limit 8000")
-    assert "sidebar" not in failure_message(minute, "groq").lower(), (
-        "a transient limit must not send the visitor hunting for an API key"
+    assert "wait a few seconds" in failure_message(minute, "groq"), (
+        "a transient limit clears by itself, and must say so"
     )
 
 
@@ -402,8 +401,8 @@ def test_the_groq_client_gets_a_real_read_timeout():
 
     langchain passes an explicit None timeout, which the Groq SDK treats as
     "given" and so bypasses its own 60s default -- httpx then has no read
-    timeout at all. The answer-timeout deadline in app.py cannot save this,
-    because it is checked between agent steps and a hung call never yields one.
+    timeout at all. A deadline checked between agent steps cannot save this,
+    because a hung call never yields one.
     """
     pytest.importorskip("langchain_groq")
     monkey = pytest.MonkeyPatch()

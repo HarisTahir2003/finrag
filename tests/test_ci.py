@@ -72,37 +72,10 @@ def test_every_python_source_directory_is_linted(workflow):
     assert not missing, f"CI never lints {missing}; add them to the ruff check step"
 
 
-def test_the_deployment_install_path_is_exercised(workflow):
-    """requirements.txt decides whether the public demo builds.
-
-    It is not pyproject.toml, so none of the other jobs touch it. Without this
-    the one file the deployment actually depends on is the one file CI never
-    exercises.
-    """
-    assert "deploy-install" in workflow["jobs"], "no job installs requirements.txt"
-    commands = _all_run_commands(workflow)
-    assert "pip install -r requirements.txt" in commands
-
-
-def test_ci_would_notice_cuda_creeping_back_in(workflow):
-    """The failure is silent and expensive.
-
-    A plain `torch` requirement resolves to the CUDA build on Linux -- 527MB
-    and fifteen nvidia-* packages -- which installs fine and then does not fit
-    in the host's 690MB ceiling. Nothing about the symptom points at the cause.
-    """
-    commands = _all_run_commands(workflow)
-    assert "nvidia-" in commands, "nothing checks that the CPU-only torch pin held"
-
-
-def test_both_dockerfiles_are_built(workflow):
-    """Neither is exercised by the test suite, and both have broken before."""
-    commands = _all_run_commands(workflow)
-    assert "docker/build-push-action" in commands
-
-    built = str(workflow["jobs"].get("images", {}))
-    for dockerfile in ("Dockerfile", "Dockerfile.space"):
-        assert dockerfile in built, f"{dockerfile} is never built in CI"
+def test_the_dockerfile_is_built(workflow):
+    """The test suite does not exercise it, and it has broken before."""
+    assert "docker/build-push-action" in _all_run_commands(workflow)
+    assert "images" in workflow["jobs"], "the Dockerfile is never built in CI"
 
 
 def test_the_test_job_covers_the_python_versions_pyproject_claims(workflow):

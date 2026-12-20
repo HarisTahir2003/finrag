@@ -10,7 +10,7 @@ from finrag import cli
 def test_main_loads_dotenv_before_dispatch(monkeypatch):
     """The CLI must read .env, and must do it before anything reads a setting.
 
-    Only app.py used to call load_dotenv, so `finrag` ignored the file the
+    Only the old Streamlit app called load_dotenv, so `finrag` ignored the file the
     README tells you to create. The loudest symptom was SEC_CONTACT_EMAIL,
     which raises; the dangerous ones were silent. An unread FINRAG_LLM_BACKEND
     falls back to `anthropic` and an unread FINRAG_RETRIEVAL_K falls back to

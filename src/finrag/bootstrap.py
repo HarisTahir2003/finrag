@@ -64,7 +64,7 @@ def archive_manifest(archive: Path) -> dict | None:
         return None
 
 
-def _needs_unpack(index_dir: Path, archive: Path, replace: bool = True) -> bool:
+def _needs_unpack(index_dir: Path, archive: Path) -> bool:
     """True for a missing index, or one older than the archive beside it.
 
     "Older" needs both manifests' build times. An archive without a manifest
@@ -76,8 +76,6 @@ def _needs_unpack(index_dir: Path, archive: Path, replace: bool = True) -> bool:
         return False
     if not (index_dir.exists() and any(index_dir.iterdir())):
         return True
-    if not replace:
-        return False
     shipped = archive_manifest(archive)
     if shipped is None:
         return False
@@ -90,9 +88,7 @@ def archive_for(settings: Settings) -> Path:
     return settings.index_dir.parent / ARCHIVE_NAME
 
 
-def ensure_index(
-    settings: Settings | None = None, archive: Path | None = None, replace: bool = True
-) -> bool:
+def ensure_index(settings: Settings | None = None, archive: Path | None = None) -> bool:
     """Unpack the shipped index if it is missing or older than the archive.
 
     Returns True when it unpacked something, False when there was nothing to
@@ -106,29 +102,27 @@ def ensure_index(
     directory is the old one or the new one, never a half-written mix.
 
     Replacing is only safe before anything in the process has opened the
-    index. A caller that may already hold it open -- a Streamlit rerun after a
-    hot reload, with a cached agent -- passes ``replace=False`` and only ever
-    fills a missing index.
+    index, which is why the API calls this once, at startup.
     """
     settings = settings or get_settings()
     index_dir = settings.index_dir
     archive = archive or archive_for(settings)
 
-    if not _needs_unpack(index_dir, archive, replace):
+    if not _needs_unpack(index_dir, archive):
         if not archive.exists():
             log.debug("no archive at %s; nothing to unpack", archive)
         return False
 
-    # Serialize unpacking within the process. Streamlit runs each browser
-    # session's script in its own thread, so on a cold container several reruns
-    # reach this at once. Without the lock they raced on a shared staging
+    # Serialize unpacking within the process. The retired Streamlit app ran each
+    # browser session in its own thread, so on a cold container several sessions
+    # reached this at once. Without the lock they raced on a shared staging
     # directory: one renamed the unpacked tree away while another was still
     # extracting into it, and the loser then found chroma_local/ missing and
     # crashed the app with "the archive was built from the wrong directory" --
     # for an archive that is in fact correct. The first thread in unpacks; the
     # rest re-check and return.
     with _UNPACK_LOCK:
-        if not _needs_unpack(index_dir, archive, replace):
+        if not _needs_unpack(index_dir, archive):
             return False
 
         destination = index_dir.parent
