@@ -50,8 +50,8 @@ export function Turn({ turn }: { turn: TurnState }) {
   };
 
   return (
-    <article className="border-t border-rule pt-6">
-      <h2 className="max-w-[65ch] text-lg font-semibold">{question}</h2>
+    <article className="border-t border-rule pt-8 first:border-t-0 first:pt-0">
+      <h2 className="max-w-[65ch] text-xl leading-snug font-semibold tracking-tight">{question}</h2>
       <div className="mt-4 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <div>
           {!answer && !error && <Steps steps={steps} working />}
@@ -90,13 +90,18 @@ export function Turn({ turn }: { turn: TurnState }) {
 
 function Steps({ steps, working }: { steps: Step[]; working?: boolean }) {
   return (
-    <ol aria-live={working ? "polite" : undefined} className="mt-2 space-y-1 text-slate">
+    <ol aria-live={working ? "polite" : undefined} className="mt-2 space-y-1.5 border-l-2 border-rule pl-3 text-slate">
       {steps.map((s, i) => (
         <li key={i}>
           <Markdown inline text={s.text} />
         </li>
       ))}
-      {working && <li>{steps.length ? "Working…" : "Deciding where to look…"}</li>}
+      {working && (
+        <li className="flex items-center gap-2">
+          <span aria-hidden className="inline-block size-1.5 rounded-full bg-slate motion-safe:animate-pulse" />
+          {steps.length ? "Working…" : "Deciding where to look…"}
+        </li>
+      )}
     </ol>
   );
 }

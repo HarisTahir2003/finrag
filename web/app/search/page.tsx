@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { errorText, search, type SearchResult } from "@/lib/api";
 import { useMeta } from "@/lib/use-meta";
+import { COMPANIES } from "@/lib/companies";
 
 export default function SearchPage() {
   const { meta, error, slow, retry } = useMeta();
@@ -63,7 +64,7 @@ export default function SearchPage() {
                 className="mt-2 flex-wrap justify-start"
               >
                 {tickers.map((t) => (
-                  <ToggleGroupItem key={t} value={t} className="data-[state=on]:bg-graphite data-[state=on]:text-paper">
+                  <ToggleGroupItem key={t} value={t} title={COMPANIES[t]} className="data-[state=on]:bg-graphite data-[state=on]:text-paper">
                     {t}
                   </ToggleGroupItem>
                 ))}
@@ -100,9 +101,9 @@ export default function SearchPage() {
                 maxLength={1000}
                 autoComplete="off"
                 placeholder="total current assets"
-                className="h-11 bg-paper text-base"
+                className="h-12 bg-white px-3.5 text-base md:text-base"
               />
-              <Button type="submit" disabled={busy || !ticker || !year || !query.trim()} className="h-11 px-5 text-base">
+              <Button type="submit" disabled={busy || !ticker || !year || !query.trim()} className="h-12 px-6 text-base">
                 {busy ? "Searching…" : "Search"}
               </Button>
             </div>

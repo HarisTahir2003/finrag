@@ -10,7 +10,7 @@ const STEPS = [
   },
   {
     title: "It searches one filing at a time",
-    body: "Each search names a company, a fiscal year and what to look for. Keyword search (BM25) and vector search (MiniLM embeddings in Chroma) each rank the filing’s passages; their rankings are merged, and a cross-encoder reranks the best 50 to pick 20.",
+    body: "Each search names a company, a fiscal year and what to look for. Keyword search (BM25) and vector search (MiniLM embeddings in Chroma) each rank the filing’s passages; their rankings are merged, and a cross-encoder rereads the top 20 and puts the most relevant first.",
   },
   {
     title: "It calculates rather than recalls",
@@ -61,7 +61,7 @@ export default function AboutPage() {
 
       <h2 className="mt-10 text-xl font-semibold">What it cannot do</h2>
       <ul className="mt-3 list-disc space-y-2 pl-5">
-        <li>It knows only the filings it has indexed: ten companies, five fiscal years each. It cannot look anything up on the web.</li>
+        <li>It knows only the filings it has indexed: ten companies, five fiscal years each, between 2021 and 2026. It cannot look anything up on the web.</li>
         <li>It can be wrong. A tick says a figure agrees with a passage the model was given, not that the passage is the right one for the question. Read the passage.</li>
         <li>A figure without a tick may still be right: it may be rounded differently, or come from a step the page cannot match. It is a reason to check, not proof of an error.</li>
         <li>Most passages are tables flattened into text, so a figure’s row and column are not always clear.</li>
