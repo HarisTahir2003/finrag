@@ -323,6 +323,18 @@ restore the older paths). Measured on the 30-probe corpus set:
 Each was adopted because it moved those numbers, not because the technique is fashionable — the
 same bar query expansion was held to and failed.
 
+Those runs reranked 50 candidates of up to 512 tokens. On the demo's Cloud Run vCPU that took
+about 11 seconds a search, nearly all of it the cross-encoder. The default is now 20 candidates of
+256 tokens (`FINRAG_RERANK_CANDIDATES`, `FINRAG_RERANK_MAX_TOKENS`), about four times faster and
+measured no worse on the same probes:
+
+| candidates | tokens | hit_rate | mrr |
+|---|---|---|---|
+| 50 | 512 | 1.000 | 0.824 |
+| 20 | 512 | 1.000 | 0.822 |
+| 20 | 384 | 1.000 | 0.821 |
+| **20** | **256** | **1.000** | **0.840** |
+
 The two fix different things, which is why both are on. Hybrid fixes *recall*: the probe that
 motivated it hunts the phrase *"intense competition"*, which pure vector search ranked 26th.
 Reranking fixes *ordering*: a bi-encoder compares a query vector against chunk vectors computed at

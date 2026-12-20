@@ -102,6 +102,7 @@ def config_params(settings: Any, uses_llm: bool = True, **run: Any) -> dict[str,
         "rerank",
         "rerank_model",
         "rerank_candidates",
+        "rerank_max_tokens",
         "query_expansion",
     )
     if not uses_llm:

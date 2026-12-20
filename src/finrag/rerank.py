@@ -26,9 +26,9 @@ from .config import Settings, get_settings
 log = logging.getLogger(__name__)
 
 # Loading a cross-encoder takes seconds and megabytes, and a retrieval eval
-# calls this thirty times. Keyed by model name so switching models in one
-# process -- a sweep -- does not silently reuse the previous one.
-_MODELS: dict[str, Any] = {}
+# calls this thirty times. Keyed by model and token limit so a sweep over
+# either in one process does not silently reuse the previous model.
+_MODELS: dict[tuple[str, int], Any] = {}
 # One load at a time: concurrent cold requests each loaded an ~80MB model.
 _LOAD_LOCK = threading.Lock()
 # One predict at a time, in small batches. Eight concurrent searches each ran
@@ -48,20 +48,20 @@ def get_reranker(settings: Settings | None = None):
     in chunking.chunk_semantic and retrieval._bm25_for_filing.
     """
     settings = settings or get_settings()
-    name = settings.rerank_model
+    key = (settings.rerank_model, settings.rerank_max_tokens)
 
-    if name in _MODELS:
-        return _MODELS[name]
+    if key in _MODELS:
+        return _MODELS[key]
     with _LOAD_LOCK:
-        if name not in _MODELS:
-            model = _load(name)
+        if key not in _MODELS:
+            model = _load(*key)
             if model is None:
                 return None
-            _MODELS[name] = model
-        return _MODELS[name]
+            _MODELS[key] = model
+        return _MODELS[key]
 
 
-def _load(name: str):
+def _load(name: str, max_tokens: int):
     try:
         from sentence_transformers import CrossEncoder
     except ImportError:
@@ -72,7 +72,7 @@ def _load(name: str):
         return None
 
     try:
-        model = CrossEncoder(name)
+        model = CrossEncoder(name, max_length=max_tokens)
     except Exception as exc:  # noqa: BLE001 - a missing download must not fail the query
         log.warning("could not load reranker %s (%s); keeping the retriever's ordering", name, exc)
         return None

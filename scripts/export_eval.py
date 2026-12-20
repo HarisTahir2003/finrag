@@ -27,6 +27,8 @@ CONFIG = (
     "thinking_budget",
     "retrieval_mode",
     "rerank",
+    "rerank_candidates",
+    "rerank_max_tokens",
     "retrieval_k",
     "chunk_strategy",
     "index",

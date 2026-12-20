@@ -144,8 +144,15 @@ class Settings:
     )
     # How many candidates to fetch before reordering. Reranking can only
     # promote what retrieval surfaced, so this is the real recall ceiling;
-    # retrieval_k is what survives to the model.
-    rerank_candidates: int = field(default_factory=lambda: _env_int("FINRAG_RERANK_CANDIDATES", 50))
+    # retrieval_k is what survives to the model. The reranker's cost is
+    # candidates x tokens: 50 x 512 took ~11s a search on a Cloud Run vCPU.
+    # 20 x 256 is ~4x faster and measured no worse (30 probes: mrr 0.824 at
+    # 50 x 512, 0.822 at 20 x 512, 0.840 at 20 x 256; hit rate 1.0 in all).
+    rerank_candidates: int = field(default_factory=lambda: _env_int("FINRAG_RERANK_CANDIDATES", 20))
+    # Tokens of query + chunk the cross-encoder reads; the rest is truncated.
+    rerank_max_tokens: int = field(
+        default_factory=lambda: _env_int("FINRAG_RERANK_MAX_TOKENS", 256)
+    )
 
     # Off by default because it was measured, not assumed. See
     # retrieval.expand_query: on the real corpus it halved hit rate.
