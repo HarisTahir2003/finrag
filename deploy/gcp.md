@@ -54,8 +54,10 @@ All in project `gen-lang-client-0537639193`, region `us-central1` unless noted.
 | Budget (billing account) | $15 counted *before* credits, so credit use is visible; emails at 25/50/75/100%, and every update published to Pub/Sub `finrag-budget`. |
 | Cloud Run `finrag-killswitch` + subscription `finrag-budget-killswitch` | When the budget's cost reaches its amount, disables `aiplatform.googleapis.com`. Private; deployed `--no-build` from `deploy/gcp/killswitch/`, so no image is stored. Runs as `finrag-killswitch` (`serviceUsageAdmin`). |
 
-Cloudflare (free plan): the Pages project `finrag`, and a Turnstile widget for
-its hostname. GitHub holds `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+Cloudflare (free plan): the Pages project `finrag`, served at
+https://finrag-74n.pages.dev (Cloudflare adds the suffix when `finrag.pages.dev`
+is taken; the API's CORS allowlist in `deploy-api.sh` must name this exact
+origin), and a Turnstile widget for that hostname. GitHub holds `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
 as repository secrets for the upload.
 
 ## What stops spending
@@ -159,8 +161,9 @@ Cloudflare, with an API token holding *Cloudflare Pages: Edit* and
 
 ```bash
 npx wrangler@4 pages project create finrag --production-branch main
+# note the subdomain it prints: the widget and WEB_ORIGIN need it
 curl -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/challenges/widgets" \
   -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
-  -d '{"name": "finrag", "domains": ["finrag.pages.dev"], "mode": "managed"}'
+  -d '{"name": "finrag", "domains": ["finrag-74n.pages.dev"], "mode": "managed"}'
 # the response's secret goes into finrag-turnstile-secret, its sitekey into deploy.yml
 ```

@@ -14,7 +14,7 @@ shift
 PROJECT=gen-lang-client-0537639193
 REGION=us-central1
 # The web UI's origin: the only browser origin the API answers.
-WEB_ORIGIN=${WEB_ORIGIN:-https://finrag.pages.dev}
+WEB_ORIGIN=${WEB_ORIGIN:-https://finrag-74n.pages.dev}
 
 env_vars=(
   FINRAG_LLM_BACKEND=vertex

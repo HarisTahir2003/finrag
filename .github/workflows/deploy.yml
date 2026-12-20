@@ -23,7 +23,7 @@ env:
   API_URL: https://finrag-api-919993758498.us-central1.run.app
   PAGES_PROJECT: finrag
   # Public by design: it is served in every page.
-  TURNSTILE_SITE_KEY: "TODO-set-at-provisioning"
+  TURNSTILE_SITE_KEY: 0x4AAAAAAG4WsNM7hhS7V1T1
 
 jobs:
   test:
