@@ -34,7 +34,11 @@ function load(): Promise<void> {
 
 /** `needed` is false when the API asks for no check or no site key was built in. */
 export function useTurnstile(required: boolean) {
-  const box = useRef<HTMLDivElement>(null);
+  // A callback ref, not useRef: the page moves its question box between layouts
+  // (the empty page, then the bar under a conversation), and the widget must be
+  // drawn again into whichever box is mounted. With a plain ref the effect never
+  // re-ran, the new box stayed empty, and no follow-up question got a token.
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
   const widget = useRef<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const needed = required && Boolean(SITE_KEY);
@@ -44,8 +48,8 @@ export function useTurnstile(required: boolean) {
     let cancelled = false;
     load()
       .then(() => {
-        if (cancelled || !box.current || !window.turnstile) return;
-        widget.current = window.turnstile.render(box.current, {
+        if (cancelled || !box || !window.turnstile) return;
+        widget.current = window.turnstile.render(box, {
           sitekey: SITE_KEY,
           appearance: "interaction-only",
           callback: (t: string) => setToken(t),
@@ -58,8 +62,9 @@ export function useTurnstile(required: boolean) {
       cancelled = true;
       if (widget.current) window.turnstile?.remove(widget.current);
       widget.current = null;
+      setToken(null);
     };
-  }, [needed]);
+  }, [needed, box]);
 
   // A token is good for one question.
   const reset = useCallback(() => {
@@ -67,5 +72,5 @@ export function useTurnstile(required: boolean) {
     if (widget.current) window.turnstile?.reset(widget.current);
   }, []);
 
-  return { box, token, reset, needed };
+  return { box: setBox, token, reset, needed };
 }
