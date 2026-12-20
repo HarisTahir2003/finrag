@@ -397,6 +397,50 @@ def test_turnstile_fails_closed(monkeypatch):
     assert api._is_human(None, "1.2.3.4", "secret") is False
 
 
+def test_turnstile_accepts_only_tokens_issued_on_this_site(monkeypatch):
+    import io
+    from dataclasses import replace
+
+    from finrag.config import get_settings
+
+    def cloudflare_says(hostname):
+        body = json.dumps({"success": True, "hostname": hostname}).encode()
+        monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: io.BytesIO(body))
+
+    settings = replace(get_settings(), cors_origins="https://finrag-74n.pages.dev")
+    monkeypatch.setitem(api._state, "settings", settings)
+    cloudflare_says("finrag-74n.pages.dev")
+    assert api._is_human("t", "1.2.3.4", "0xREAL") is True
+    cloudflare_says("someone-else.example")
+    assert api._is_human("t", "1.2.3.4", "0xREAL") is False
+    assert api._is_human("t", "1.2.3.4", "1x0000000000000000000000000000000AA") is True, (
+        "Cloudflare's test secrets answer for any hostname"
+    )
+
+
+def test_page_loads_do_not_each_read_the_ledger(monkeypatch):
+    """/meta is open to anyone: a flood of page loads must not be a flood of Firestore reads."""
+    from finrag import spend
+
+    class Counting(spend.MemoryLedger):
+        reads = 0
+
+        def total(self, scope):
+            Counting.reads += 1
+            return super().total(scope)
+
+    spend.set_ledger(Counting())
+    try:
+        with _client(
+            monkeypatch, agent=_StubAgent(), fallback=_StubAgent(), llm_backend="vertex"
+        ) as client:
+            for _ in range(5):
+                assert client.get("/meta").status_code == 200
+    finally:
+        spend.set_ledger(None)
+    assert Counting.reads == 1
+
+
 def test_each_visitor_is_limited_and_told_when_to_return(monkeypatch):
     with _client(monkeypatch, agent=_StubAgent(), questions_per_session=1) as client:
         assert client.post("/ask", json={"question": "q"}).status_code == 200

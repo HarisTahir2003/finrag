@@ -273,10 +273,48 @@ def _is_human(token: str | None, ip: str, secret: str) -> bool:
         except ImportError:
             tls = ssl.create_default_context()
         with urllib.request.urlopen(TURNSTILE_VERIFY, data=data, timeout=5, context=tls) as reply:
-            return bool(json.load(reply).get("success"))
+            verdict = json.load(reply)
     except Exception as exc:  # noqa: BLE001 - unverifiable is refused, never waved through
         log.warning("Turnstile verification failed (%s)", exc)
         return False
+    if not verdict.get("success"):
+        return False
+    # A token solved on some other site that shares this widget is still a
+    # token: accept only those issued on the pages this API serves. Cloudflare's
+    # test secrets (1x…, 2x…, 3x…) answer for any hostname, so they are exempt.
+    settings = _state.get("settings")
+    if settings and not secret.startswith(("1x", "2x", "3x")):
+        hosts = {
+            urllib.parse.urlsplit(o.strip()).hostname for o in settings.cors_origins.split(",")
+        }
+        if verdict.get("hostname") not in hosts:
+            log.warning("Turnstile token issued for %r, not this site", verdict.get("hostname"))
+            return False
+    return True
+
+
+# Every page load (/meta) and every question reads the demo total, and those
+# endpoints are open: uncached, a flood of page loads was a flood of Firestore
+# reads past the free tier. Spend moves about a cent a question, and the
+# ledger's own check before each Vertex call stops any call past the cap, so a
+# total up to this old only decides routing and what /meta reports.
+SPENT_TTL_SECONDS = 30.0
+_spent_cache: tuple[object, float, float] | None = None
+
+
+def _demo_spent(settings: Settings) -> float:
+    """The demo's spend, read at most once per SPENT_TTL_SECONDS per ledger."""
+    global _spent_cache
+    from .spend import get_ledger
+
+    ledger = get_ledger(settings)
+    now = time.monotonic()
+    cached = _spent_cache
+    if cached and cached[0] is ledger and now - cached[1] < SPENT_TTL_SECONDS:
+        return cached[2]
+    value = ledger.total("demo")  # a failed read raises and is never cached
+    _spent_cache = (ledger, now, value)
+    return value
 
 
 def _vertex_budget() -> float | None:
@@ -284,10 +322,8 @@ def _vertex_budget() -> float | None:
     settings, primary = _state["settings"], _state["primary"]
     if primary is None or primary.backend != "vertex":
         return None
-    from .spend import spent
-
     try:
-        return round(max(0.0, settings.demo_cap_usd - spent(settings, "demo")), 4)
+        return round(max(0.0, settings.demo_cap_usd - _demo_spent(settings)), 4)
     except Exception as exc:  # noqa: BLE001 - an unreadable ledger closes Vertex, see _routes
         log.error("spend ledger unreadable (%s)", exc)
         return None

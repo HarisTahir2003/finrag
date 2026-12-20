@@ -1,0 +1,8 @@
+# Cloudflare Pages response headers (copied into out/ by `next build`).
+# 'unsafe-inline' scripts: a static Next.js export boots from inline scripts.
+# connect-src is what keeps a script, if one ever ran, from sending data anywhere
+# but the API; img-src keeps a rendered answer from fetching a tracker.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://finrag-api-919993758498.us-central1.run.app https://challenges.cloudflare.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()

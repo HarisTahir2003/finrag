@@ -32,6 +32,9 @@ env_vars=(
   FINRAG_TRUSTED_PROXY_HOPS=1
   # A visitor waits on every retry; two is enough to ride out a blip.
   FINRAG_MAX_RETRIES=2
+  # One instance reranks about 22 searches a minute, so the default of 30 never
+  # bit: one visitor could hold the whole service. Ten leaves room for others.
+  FINRAG_SEARCHES_PER_MINUTE=10
 )
 
 # Request-based billing (CPU only while a request runs) and at most one
