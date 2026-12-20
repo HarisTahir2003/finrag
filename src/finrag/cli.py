@@ -229,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "ask":
             from .agent import answer_text, build_agent
 
+            _ensure_shipped_index(settings)
             agent = build_agent(settings=settings, verbose=args.verbose)
             result = agent.invoke({"input": args.question})
             print(f"\n{answer_text(result['output'])}")
