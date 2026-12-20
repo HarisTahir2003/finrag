@@ -38,6 +38,9 @@ gcloud run services update-traffic finrag-api --region us-central1 \
   --project gen-lang-client-0537639193 --to-revisions REVISION=100
 ```
 
+The rollback holds until the next deploy, which sends all traffic back to the
+newest revision (`deploy-api.sh` ends with `update-traffic --to-latest`).
+
 ## What exists, and why
 
 All in project `gen-lang-client-0537639193`, region `us-central1` unless noted.

@@ -44,3 +44,12 @@ gcloud run deploy finrag-api \
   --set-env-vars "^|^$(IFS='|'; echo "${env_vars[*]}")" \
   --set-secrets "GROQ_API_KEY=finrag-groq-api-key:latest,TURNSTILE_SECRET_KEY=finrag-turnstile-secret:latest" \
   --quiet "$@"
+
+# A rollback (update-traffic --to-revisions) or a --no-traffic deploy pins
+# traffic to one revision, and every later deploy then serves nothing while the
+# smoke test passes against the old one. A deploy here means "serve this image".
+case " $* " in
+  *" --no-traffic "*) ;;
+  *) gcloud run services update-traffic finrag-api \
+       --project "$PROJECT" --region "$REGION" --to-latest --quiet ;;
+esac
