@@ -335,6 +335,10 @@ measured no worse on the same probes:
 | 20 | 384 | 1.000 | 0.821 |
 | **20** | **256** | **1.000** | **0.840** |
 
+The agent suite, re-run on 2026-12-20 with these settings and thinking off, scored the same as
+before: answer_accuracy 1.00 (15 of 15), tool_path_accuracy 0.95, calculator_compliance 0.95, with
+Tesla again the one tool-path miss.
+
 The two fix different things, which is why both are on. Hybrid fixes *recall*: the probe that
 motivated it hunts the phrase *"intense competition"*, which pure vector search ranked 26th.
 Reranking fixes *ordering*: a bi-encoder compares a query vector against chunk vectors computed at
