@@ -22,7 +22,7 @@ class FakeCrossEncoder:
         self._scores = scores_by_text
         self.seen: list[tuple[str, str]] = []
 
-    def predict(self, pairs):
+    def predict(self, pairs, **_):
         self.seen = list(pairs)
         return [self._scores.get(text, 0.0) for _, text in pairs]
 
@@ -58,7 +58,7 @@ def test_rerank_survives_a_model_that_raises(monkeypatch):
     import finrag.rerank as rr
 
     class Broken:
-        def predict(self, pairs):
+        def predict(self, pairs, **_):
             raise RuntimeError("out of memory")
 
     monkeypatch.setattr(rr, "get_reranker", lambda s=None: Broken())
@@ -78,6 +78,42 @@ def test_rerank_scores_the_query_against_each_chunk(monkeypatch):
     rerank("what was revenue", docs, top_k=2)
 
     assert model.seen == [("what was revenue", "alpha"), ("what was revenue", "beta")]
+
+
+def test_concurrent_reranks_run_one_at_a_time_in_small_batches(monkeypatch):
+    """Eight searches at once ran eight 50-pair predicts in parallel and the
+    2 GiB Cloud Run instance was OOM-killed. One predict at a time, in small
+    batches, bounds the peak; on one vCPU, parallel predicts bought nothing."""
+    import threading
+    import time
+
+    import finrag.rerank as rr
+
+    inside, peak, batch_sizes = 0, 0, []
+    guard = threading.Lock()
+
+    class Counting:
+        def predict(self, pairs, batch_size=32, **_):
+            nonlocal inside, peak
+            with guard:
+                inside += 1
+                peak = max(peak, inside)
+                batch_sizes.append(batch_size)
+            time.sleep(0.02)
+            with guard:
+                inside -= 1
+            return [0.0] * len(pairs)
+
+    monkeypatch.setattr(rr, "get_reranker", lambda s=None: Counting())
+    docs = [_doc(str(i), f"chunk {i}") for i in range(50)]
+    threads = [threading.Thread(target=rerank, args=("q", docs, 5)) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert peak == 1
+    assert len(batch_sizes) == 8 and max(batch_sizes) <= 8
 
 
 class _Store:

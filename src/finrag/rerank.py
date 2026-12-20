@@ -31,6 +31,13 @@ log = logging.getLogger(__name__)
 _MODELS: dict[str, Any] = {}
 # One load at a time: concurrent cold requests each loaded an ~80MB model.
 _LOAD_LOCK = threading.Lock()
+# One predict at a time, in small batches. Eight concurrent searches each ran
+# a 50-pair predict (attention over up to 512 tokens a pair) and pushed the
+# 2 GiB Cloud Run instance past its limit. On one vCPU, parallel predicts gain
+# nothing, so the queue costs no throughput.
+# ponytail: one global lock; a semaphore sized to the vCPU count if that grows.
+_PREDICT_LOCK = threading.Lock()
+_BATCH_SIZE = 8
 
 
 def get_reranker(settings: Settings | None = None):
@@ -88,7 +95,9 @@ def rerank(query: str, documents: list, top_k: int, settings: Settings | None = 
         return documents[:top_k]
 
     try:
-        scores = model.predict([(query, d.page_content) for d in documents])
+        pairs = [(query, d.page_content) for d in documents]
+        with _PREDICT_LOCK:
+            scores = model.predict(pairs, batch_size=_BATCH_SIZE)
         # strict=True: one score per document is the model's contract, and a
         # silent zip truncation would drop candidates without saying so.
         order = sorted(
