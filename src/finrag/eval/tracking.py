@@ -123,7 +123,7 @@ def config_params(settings: Any, uses_llm: bool = True, **run: Any) -> dict[str,
             pass
 
     # Also resolved, because "auto" means different budgets on different
-    # backends -- 6000 tokens on cerebras/github, unlimited elsewhere. Two runs
+    # backends -- 2000 tokens on groq, 6000 on cerebras, unlimited on vertex. Two runs
     # recording max_context_tokens_raw="auto" are not comparable.
     if hasattr(settings, "max_context_tokens"):
         params["max_context_tokens"] = str(settings.max_context_tokens)

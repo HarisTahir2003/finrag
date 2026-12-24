@@ -35,8 +35,7 @@ def test_context_budget_varies_by_backend_when_left_on_auto(monkeypatch):
     monkeypatch.setenv("FINRAG_MAX_CONTEXT_TOKENS", "auto")
     base = get_settings()
     budgets = {
-        b: replace(base, llm_backend=b).max_context_tokens
-        for b in ("groq", "cerebras", "github", "vertex")
+        b: replace(base, llm_backend=b).max_context_tokens for b in ("groq", "cerebras", "vertex")
     }
     assert budgets["cerebras"] == 6000
     assert budgets["groq"] == 2000
@@ -483,14 +482,14 @@ def test_result_files_do_not_collide_within_one_second(tmp_path):
     second. Each wrote the same filename and only the last survived."""
     from finrag.eval.tracking import track_run
 
-    for backend in ("groq", "cerebras", "github"):
+    for backend in ("groq", "cerebras", "openrouter"):
         params = {"llm_backend": backend, "resolved_model": f"{backend}-model"}
         with track_run("agent", params, results_dir=tmp_path) as record:
             record({"tool_path_accuracy": 0.5})
 
     files = sorted(tmp_path.glob("*.json"))
     assert len(files) == 3, f"runs overwrote each other: {[f.name for f in files]}"
-    assert all(any(b in f.name for b in ("groq", "cerebras", "github")) for f in files)
+    assert all(any(b in f.name for b in ("groq", "cerebras", "openrouter")) for f in files)
 
 
 def test_identical_runs_get_distinct_files(tmp_path):
@@ -517,6 +516,6 @@ def test_cache_namespacing_covers_every_backend(monkeypatch, tmp_path):
     base = get_settings()
     paths = {
         cache_path(replace(base, llm_backend=b, chat_model=""))
-        for b in ("ollama", "vertex", "groq", "cerebras", "github", "anthropic")
+        for b in ("ollama", "vertex", "groq", "cerebras", "openrouter", "anthropic")
     }
     assert len(paths) == 6, "one cache file per backend, no sharing"

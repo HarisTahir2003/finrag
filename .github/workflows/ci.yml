@@ -133,10 +133,8 @@ jobs:
     continue-on-error: true
     permissions:
       contents: read
-    # This used to run on GitHub Models, whose built-in GITHUB_TOKEN needed no
-    # repository secret and worked on forks too. GitHub retired that service on
-    # 30 July 2026, so the job now needs a GROQ_API_KEY secret and skips
-    # cleanly without one -- which is what forks and fresh clones will see.
+    # Needs a GROQ_API_KEY repository secret and skips cleanly without one --
+    # which is what forks and fresh clones will see.
     env:
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
 

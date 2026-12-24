@@ -85,7 +85,7 @@ api = ["fastapi>=0.110", "uvicorn[standard]>=0.27"]
 # runs. The openai floor guards the same failure from the other side: ragas
 # pulls `instructor`, which will happily drag the OpenAI client back to the
 # 1.x line and take langchain-openai with it, breaking every
-# OpenAI-compatible backend (Cerebras, GitHub Models, OpenRouter) to satisfy
+# OpenAI-compatible backend (Cerebras, OpenRouter) to satisfy
 # the judge.
 eval = ["ragas>=0.4", "datasets>=2.20.0", "mlflow>=2.16", "openai>=2.45"]
 # tomli only on 3.10: the tests read TOML, and the stdlib parser (tomllib) is

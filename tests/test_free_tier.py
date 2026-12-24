@@ -1,6 +1,6 @@
 """The free-tier survival machinery: pacing, fallbacks, budgets, checkpoints, cache.
 
-Everything here runs without a network. The live behaviour (does Cerebras
+Everything here runs without a network. The live behaviour (does Groq
 actually accept the paced run) is exercised manually and by the CI llm-smoke
 job; these tests pin the mechanics.
 """
@@ -63,21 +63,6 @@ def test_paid_backends_are_unthrottled_by_default(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
     monkeypatch.delenv("FINRAG_RPM", raising=False)
     assert get_chat_model(get_settings()).rate_limiter is None
-
-
-def test_github_models_preset(monkeypatch):
-    """The CI backend: GITHUB_TOKEN against models.github.ai."""
-    pytest.importorskip("langchain_openai")
-    from finrag.llm import get_chat_model, required_api_key
-
-    monkeypatch.setenv("FINRAG_LLM_BACKEND", "github")
-    monkeypatch.setenv("GITHUB_TOKEN", "ghp-test")
-    monkeypatch.delenv("FINRAG_CHAT_MODEL", raising=False)
-    monkeypatch.delenv("FINRAG_OPENAI_BASE_URL", raising=False)
-    assert required_api_key(get_settings()) == "GITHUB_TOKEN"
-    llm = get_chat_model(get_settings())
-    assert "models.github.ai" in str(llm.openai_api_base)
-    assert llm.rate_limiter is not None, "GitHub Models' ~10 RPM cap needs pacing"
 
 
 # ---- fallback chains --------------------------------------------------------
@@ -160,8 +145,6 @@ def test_one_oversized_chunk_is_still_returned():
 def test_auto_budget_follows_the_backend(monkeypatch):
     monkeypatch.setenv("FINRAG_MAX_CONTEXT_TOKENS", "auto")
     monkeypatch.setenv("FINRAG_LLM_BACKEND", "cerebras")
-    assert get_settings().max_context_tokens == 6000
-    monkeypatch.setenv("FINRAG_LLM_BACKEND", "github")
     assert get_settings().max_context_tokens == 6000
     # Groq meters tokens per minute rather than per request, and an agent
     # resends its scratchpad every step, so it needs a budget too.
@@ -311,7 +294,7 @@ def test_smoke_dataset_is_fixture_answerable():
     from finrag.eval.schema import DATASETS_DIR, load_agent_cases
 
     cases = load_agent_cases(DATASETS_DIR / "smoke.yaml")
-    assert len(cases) == 3, "sized for GitHub Models' daily request budget"
+    assert len(cases) == 3, "sized for a free tier's quota"
     assert {c.ticker for c in cases} <= {"AAPL", "AMZN", "NVDA"}, "must match committed fixtures"
     assert {c.category for c in cases} == {"calc", "narrative", "mixed"}
     for case in cases:

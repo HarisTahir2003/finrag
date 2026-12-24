@@ -229,7 +229,7 @@ def shared_context_budget(backends: list[str], settings: Settings) -> int:
     """The context budget every backend in the sweep must share.
 
     Settings.max_context_tokens is derived from llm_backend when set to "auto"
-    -- 6000 tokens on cerebras and github, unlimited elsewhere. Since a sweep
+    -- 2000 tokens on groq, 6000 on cerebras, unlimited on vertex. Since a sweep
     varies llm_backend, leaving it on "auto" silently varies the *context* too:
     cerebras would answer from eight chunks while groq answered from twenty,
     under a table announcing "held constant". Whatever such a comparison

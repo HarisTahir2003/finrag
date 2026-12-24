@@ -116,8 +116,7 @@ class Settings:
     # costs zero tokens. On by default for eval commands; "0" disables.
     llm_cache: bool = field(default_factory=lambda: _env_bool("FINRAG_LLM_CACHE", True))
     # Trim retrieved context to a token budget before it reaches the model.
-    # "auto" resolves per backend: free tiers with hard request-size ceilings
-    # (Cerebras 8K, GitHub Models 8K-in) get 6000, everything else unlimited.
+    # "auto" resolves per backend; see max_context_tokens.
     # "hybrid" fuses BM25 with the vector search; "vector" is the old
     # behaviour. Hybrid is the default because it earned it on the 30-probe
     # corpus set -- hit_rate 0.967 -> 1.000, mrr 0.695 -> 0.720 -- which is the
@@ -318,10 +317,10 @@ class Settings:
     def max_context_tokens(self) -> int:
         """Resolved context budget in tokens; 0 means unlimited.
 
-        The 8,192-token ceilings on the Cerebras free tier and GitHub Models
-        are request-size limits, not truncation -- exceed them and the call
-        fails with a 400. 6000 leaves room for the system prompt, question and
-        agent scratchpad inside an 8K window.
+        Cerebras' 6000 was sized for the 8,192-token request ceiling of its
+        former free tier, where an oversized call fails with a 400 rather than
+        being truncated. It leaves room for the system prompt, question and
+        agent scratchpad. On a paid key, raise FINRAG_MAX_CONTEXT_TOKENS.
         """
         raw = self.max_context_tokens_raw.strip().lower()
         if raw != "auto":
@@ -333,7 +332,7 @@ class Settings:
                 ) from None
 
         backend = self.llm_backend.lower()
-        if backend in ("cerebras", "github"):
+        if backend == "cerebras":
             return 6000
         if backend == "groq":
             # Groq meters tokens per minute, not per request: the free tier

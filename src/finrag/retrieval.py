@@ -220,8 +220,8 @@ def _lexical_candidates(query: str, ticker: str, fiscal_year: int, store, k: int
 def trim_to_token_budget(docs: list[Document], max_tokens: int) -> list[Document]:
     """Keep the top-ranked whole chunks that fit inside a token budget.
 
-    Some free tiers enforce a hard request-size ceiling (Cerebras 8K, GitHub
-    Models 8K-in) where an oversized prompt is a 400 error, not a truncation.
+    Some free tiers enforce a hard request-size ceiling (Groq's 8K tokens per
+    minute, for one) where an oversized prompt is an error, not a truncation.
     Dropping the lowest-ranked chunks degrades recall gracefully; a failed call
     retrieves nothing at all. Chunks are never split -- half a balance-sheet
     table is worse than none. chars/4 is the usual rough token estimate, close

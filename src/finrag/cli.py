@@ -114,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
     p_cmp.add_argument(
         "--backends",
         required=True,
-        help="comma-separated, e.g. groq,cerebras,vertex,github",
+        help="comma-separated, e.g. groq,cerebras,vertex",
     )
     p_cmp.add_argument("--suite", choices=["agent", "ragas"], default="agent")
     p_cmp.add_argument("--fixtures", action="store_true", help="use the committed test fixtures")

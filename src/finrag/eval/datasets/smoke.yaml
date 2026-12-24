@@ -2,8 +2,8 @@
 #
 # Every question is answerable from the committed test fixtures, so this runs
 # on a fresh clone with `--fixtures` and no downloads. It exists for two jobs:
-# the CI llm-smoke check (GitHub Models allows ~150 requests/day on mini-class
-# models, which a 20-case agent run would burn through), and a cheap first
+# the CI llm-smoke check (Groq's free tier meters 8,000 tokens/minute, which
+# a 20-case agent run would crawl through), and a cheap first
 # sanity pass when trying a new backend -- tool calling is the thing to verify
 # on an open model before spending quota on the full suite.
 

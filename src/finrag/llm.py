@@ -28,11 +28,10 @@ whichever provider the author happened to have credits with:
     door to the same models.
 
 ``cerebras`` / ``openrouter`` / ``together`` / ``fireworks`` / ``deepinfra`` /
-``openai`` / ``github``
+``openai``
     OpenAI-compatible endpoints -- one client, differing only by base URL,
-    default model and key variable (see PROVIDER_PRESETS). cerebras and github
-    have free tiers; github additionally works inside GitHub Actions with the
-    built-in GITHUB_TOKEN.
+    default model and key variable (see PROVIDER_PRESETS). cerebras has needed
+    a payment method since its no-card free tier ended on 17 August 2026.
 
 Free-tier survival is built in rather than left to the caller: a client-side
 token-bucket rate limiter paces requests under each tier's published RPM
@@ -101,9 +100,8 @@ DEFAULT_RPM: dict[str, float | None] = {
     # four per minute is about what 8,000 TPM will bear. Raise FINRAG_RPM if
     # you are on a paid tier; the 429s this avoids are token 429s.
     "groq": 4,
-    "cerebras": 25,  # free tier ~30 RPM
+    "cerebras": 25,  # sized for its former free tier (~30 RPM); raise FINRAG_RPM if paid
     "openrouter": 18,  # free models ~20 RPM
-    "github": 8,  # free tier ~10 RPM
     "together": None,
     "fireworks": None,
     "deepinfra": None,
@@ -128,7 +126,7 @@ PROVIDER_PRESETS: dict[str, Preset] = {
         "https://api.cerebras.ai/v1",
         "gpt-oss-120b",
         "CEREBRAS_API_KEY",
-        "Free tier is generous on daily tokens, which suits batch evaluation.",
+        "Needs a payment method: the no-card free tier ended on 17 August 2026.",
     ),
     "openrouter": Preset(
         "https://openrouter.ai/api/v1",
@@ -155,15 +153,6 @@ PROVIDER_PRESETS: dict[str, Preset] = {
         "DEEPINFRA_API_KEY",
     ),
     "openai": Preset("https://api.openai.com/v1", "gpt-4o-mini", "OPENAI_API_KEY"),
-    "github": Preset(
-        "https://models.github.ai/inference",
-        "openai/gpt-4o-mini",
-        "GITHUB_TOKEN",
-        "Free with any GitHub account; ~150 requests/day on mini-class models, 8K in / "
-        "4K out per request. Inside GitHub Actions the built-in GITHUB_TOKEN works once "
-        "the workflow requests `permissions: models: read` -- LLM calls in CI with zero "
-        "secrets. Sized for smoke tests, not full evaluation runs.",
-    ),
 }
 
 

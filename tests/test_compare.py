@@ -161,7 +161,7 @@ def test_checkpoints_are_unique_per_backend_and_model():
         for b, m in [
             ("groq", "llama-3.3-70b-versatile"),
             ("cerebras", "gpt-oss-120b"),
-            ("github", "openai/gpt-4o-mini"),
+            ("openai", "gpt-4o-mini"),
             ("vertex", "gemini-2.5-flash"),
         ]
     }
@@ -169,7 +169,7 @@ def test_checkpoints_are_unique_per_backend_and_model():
 
 
 def test_checkpoint_name_survives_slashes_in_model_ids():
-    path = _checkpoint_for("agent", "github", "openai/gpt-4o-mini")
+    path = _checkpoint_for("agent", "groq", "openai/gpt-oss-120b")
     assert "/" not in path.name
     assert path.parent.name == "results"
 

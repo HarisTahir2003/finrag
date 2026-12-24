@@ -33,7 +33,7 @@ off, hybrid BM25 + vector search, cross-encoder reranking, 20 passages per searc
 | Right passage retrieved | **30 of 30** (hit rate 1.00) | 30 real-corpus probes, 3 per company |
 | Rank of the right passage | MRR **0.84**: usually first, otherwise second | same 30 probes |
 | Passages from the right company and year | 100% (filter accuracy 1.00) | same 30 probes |
-| Test suite | 413 tests, no network, no API key | `pytest` |
+| Test suite | 414 tests, no network, no API key | `pytest` |
 
 The samples are small, so read the counts rather than the decimals: one question changing its answer
 moves `answer_accuracy` by 0.07. The full measurements, including what did *not* work, are in
@@ -121,7 +121,7 @@ interface is a static export with no server of its own.
 | `scripts/export_eval.py` | Writes the Evaluation page's data from `results/`. |
 | `Part3.ipynb` | A narrative walkthrough of the pipeline, importing from the package. |
 | `docs/baseline-results.md` | The original coursework numbers, kept as a baseline (see [Known limitations](#known-limitations)). |
-| `tests/` | 413 tests over parsing, fiscal years, chunk identity, calculator safety, dataset validity, eval integrity, spend caps, the API and the gate. |
+| `tests/` | 414 tests over parsing, fiscal years, chunk identity, calculator safety, dataset validity, eval integrity, spend caps, the API and the gate. |
 
 The original coursework had two more modules: extractive QnA over FinanceBench, and earnings-call
 summarization on ECTSum. Neither is part of this repository, which is the SEC filing agent only.
@@ -141,7 +141,7 @@ python3 -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\
 pip install -e ".[local,semantic,api,groq,dev]"       # swap groq for anthropic, google, vertex or ollama
 
 cp .env.example .env        # then fill in SEC_CONTACT_EMAIL and one provider key
-pytest                      # 413 tests, no key, no network
+pytest                      # 414 tests, no key, no network
 finrag ask "What was Apple's current ratio in fiscal 2023?"
 ```
 
@@ -173,7 +173,6 @@ questions and the LLM-scored evaluations.
 | `ollama` | `qwen3:4b` | none | Local and offline. A 4B model at 4-bit wants about 3 GB of RAM. |
 | `openrouter`, `together`, `fireworks`, `deepinfra` | Llama 3.3 70B | the provider's key | Hosted open-weight models. |
 | `cerebras` | `gpt-oss-120b` | `CEREBRAS_API_KEY` | No longer free: its no-card tier ended 17 August 2026. |
-| `github` | `openai/gpt-4o-mini` | `GITHUB_TOKEN` | GitHub Models was retired 30 July 2026. Kept for reference. |
 
 The hosted open-weight providers all speak the OpenAI chat-completions protocol, so they share one
 client and differ only by base URL, default model and key variable. Adding another, or pointing at
@@ -553,7 +552,7 @@ is keyed on a hash of its full configuration, so `--resume` can never mix answer
 ## Tests and CI
 
 ```bash
-pytest                         # 413 tests, no API key and no network
+pytest                         # 414 tests, no API key and no network
 ruff check src tests deploy scripts && ruff format --check src tests deploy scripts
 cd web && npm run lint && npm test && npm run build
 ```
