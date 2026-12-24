@@ -119,7 +119,6 @@ interface is a static export with no server of its own.
 | `deploy/` | How the demo runs on Cloud Run and Cloudflare Pages, and what caps its spending. See [`deploy/gcp.md`](deploy/gcp.md). |
 | `Dockerfile`, `compose*.yaml` | The API image (built from a hashed lockfile, `requirements.lock`) and local compose files. |
 | `scripts/export_eval.py` | Writes the Evaluation page's data from `results/`. |
-| `Part3.ipynb` | A narrative walkthrough of the pipeline, importing from the package. |
 | `docs/baseline-results.md` | The original coursework numbers, kept as a baseline (see [Known limitations](#known-limitations)). |
 | `tests/` | 414 tests over parsing, fiscal years, chunk identity, calculator safety, dataset validity, eval integrity, spend caps, the API and the gate. |
 
